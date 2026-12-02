@@ -1,0 +1,30 @@
+== on: greet
+exit 0
+Hello Ana
+inside
+cheer for team
+check exit 0
+bot.naja: no mistakes.
+== on: greet, twin
+exit 1
+bot.naja:2: $hello is in both greet and twin: write $greet.hello or $twin.hello to say which.
+check exit 1
+bot.naja:2: $hello is in both greet and twin: write $greet.hello or $twin.hello to say which.
+== on: pinger
+exit 1
+The package pinger adds $ping, but discord already has it: the package needs another name.
+check exit 1
+bot.naja:2: There is no $hello: no built-in function, no $function[hello] in this script, and $use[discord] does not share one.
+bot.naja:4: There is no $cheer block: $use[discord] does not make one.
+== on: liar
+exit 1
+The package liar says it adds $missing, but its main file has no such $function.
+check exit 1
+bot.naja:2: There is no $hello: no built-in function, no $function[hello] in this script, and $use[discord] does not share one.
+bot.naja:4: There is no $cheer block: $use[discord] does not make one.
+== on: none
+exit 1
+bot.naja:2: $hello is not made here and no module used here shares it.
+check exit 1
+bot.naja:2: There is no $hello: no built-in function, no $function[hello] in this script, and $use[discord] does not share one.
+bot.naja:4: There is no $cheer block: $use[discord] does not make one.

@@ -1,0 +1,7 @@
+$-- The bot starts here. Najova IDE keeps the $use lines: one for each script in slash/, prefix/ and events/.
+$-- Scripts you share go in modules/ ($use[tools]). Packages in packages/ work in every file without $use.
+$use[discord]
+$use[events/ready]
+$use[prefix/ping]
+$use[slash/hello]
+$start[$env[DISCORD_TOKEN]]

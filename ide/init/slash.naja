@@ -1,0 +1,6 @@
+$-- /{name}: {about}
+$use[discord]
+
+$slash[{name};{about}]
+  $reply[Hello from /{name}, $displayName!]
+$endslash

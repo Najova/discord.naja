@@ -1,0 +1,323 @@
+$-- legacy.naja: helpers for bots converted from the Construct app (.const and .conca files).
+$-- discord's converter writes this file beside the bot; you can change it like any script.
+$use[discord]
+$let[cooldowns;$table[]]
+$let[left;0]
+
+$-- A value, or "" for nil (the old bots had no nil).
+$function[clean;x]
+  $if[$get[x] == nil]
+    $return[""]
+  $endif
+  $return[$get[x]]
+$endfunction
+
+$-- The person with this id, or the one who started the event when there is no id.
+$function[who;ctx;id]
+  $if[$text[$clean[$get[id]]] == ""]
+    $return[$get[ctx.user]]
+  $endif
+  $return[$call[discord.user;$get[id];$get[ctx]]]
+$endfunction
+
+$-- Where a variable is kept: the event, or another person or server by id.
+$function[where;ctx;id;server]
+  $return[$table[ref;$get[ctx.ref];user;$text[$clean[$get[id]]];server;$text[$clean[$get[server]]]]]
+$endfunction
+
+$function[var;ctx;scope;name;default;id;server]
+  $let[v;$call[discord.getVar;$get[scope];$get[name];$where[$get[ctx];$get[id];$get[server]]]]
+  $if[$get[v] == "" || $get[v] == nil]
+    $return[$get[default]]
+  $endif
+  $return[$get[v]]
+$endfunction
+
+$function[setVar;ctx;scope;name;value;id;server]
+  $call[discord.setVar;$get[scope];$get[name];$get[value];$where[$get[ctx];$get[id];$get[server]]]
+$endfunction
+
+$function[hasRole;ctx;role;id]
+  $let[p;$who[$get[ctx];$get[id]]]
+  $if[$get[p] == nil]
+    $return[false]
+  $endif
+  $each[r;$get[p.roles]]
+    $if[$lower[$get[r]] == $lower[$get[role]]]
+      $return[true]
+    $endif
+  $endeach
+  $return[false]
+$endfunction
+
+$function[titleCase;text]
+  $let[out;""]
+  $each[w;$split[$text[$get[text]]]]
+    $if[$get[out] != ""]
+      $set[out;$join[$get[out];" "]]
+    $endif
+    $set[out;$join[$get[out];$upper[$slice[$get[w];1;1]];$lower[$slice[$get[w];2]]]]
+  $endeach
+  $return[$get[out]]
+$endfunction
+
+$function[repeatText;text;times]
+  $let[out;""]
+  $loop[i;1;$min[$get[times];2000]]
+    $set[out;$join[$get[out];$get[text]]]
+  $endloop
+  $return[$slice[$get[out];1;2000]]
+$endfunction
+
+$-- 1234567.5 -> 1,234,567.5
+$function[thousands;n]
+  $let[parts;$split[$text[$get[n]];.]]
+  $let[whole;$item[$get[parts];1]]
+  $let[sign;""]
+  $if[$startsWith[$get[whole];"-"]]
+    $set[sign;"-"]
+    $set[whole;$slice[$get[whole];2]]
+  $endif
+  $let[out;""]
+  $let[count;0]
+  $each[c;$reverse[$split[$get[whole];""]]]
+    $if[$get[count] > 0 && $mod[$get[count];3] == 0]
+      $set[out;$join[,;$get[out]]]
+    $endif
+    $set[out;$join[$get[c];$get[out]]]
+    $set[count;$get[count] + 1]
+  $endeach
+  $if[$count[$get[parts]] > 1]
+    $return[$join[$get[sign];$get[out];.;$item[$get[parts];2]]]
+  $endif
+  $return[$join[$get[sign];$get[out]]]
+$endfunction
+
+$function[argsText;ctx]
+  $if[$type[$get[ctx.args]] != "list"]
+    $return[""]
+  $endif
+  $let[out;""]
+  $each[a;$get[ctx.args]]
+    $if[$get[out] != ""]
+      $set[out;$join[$get[out];" "]]
+    $endif
+    $set[out;$join[$get[out];$get[a]]]
+  $endeach
+  $return[$get[out]]
+$endfunction
+
+$function[commandName;ctx]
+  $if[$get[ctx.name] != nil]
+    $return[$get[ctx.name]]
+  $endif
+  $return[$get[ctx.command]]
+$endfunction
+
+$-- true while this person must still wait for the command (and keeps how long in cooldownLeft).
+$function[cooled;ctx;key;seconds]
+  $let[k;$join[$get[key];/;$get[ctx.user.id]]]
+  $let[last;$item[$get[cooldowns];$get[k]]]
+  $if[$get[last] != nil && $now - $get[last] < $get[seconds]]
+    $set[left;$ceil[$get[seconds] - ($now - $get[last])]]
+    $return[true]
+  $endif
+  $insert[$get[cooldowns];$get[k];$now]
+  $return[false]
+$endfunction
+
+$function[cooldownLeft]
+  $return[$get[left]]
+$endfunction
+
+$-- The old bots' rules for values: "5" is a number, "" "0" and "false" are no.
+$function[numeric;x]
+  $if[$type[$get[x]] == "number"]
+    $return[true]
+  $endif
+  $if[$type[$get[x]] != "text" || $trim[$get[x]] == ""]
+    $return[false]
+  $endif
+  $return[$number[$trim[$get[x]]] != nil]
+$endfunction
+
+$function[truthy;x]
+  $if[$type[$get[x]] == "bool"]
+    $return[$get[x]]
+  $endif
+  $if[$type[$get[x]] == "number"]
+    $return[$get[x] != 0]
+  $endif
+  $if[$get[x] == nil]
+    $return[false]
+  $endif
+  $let[t;$text[$get[x]]]
+  $return[$get[t] != "" && $get[t] != "0" && $get[t] != "false"]
+$endfunction
+
+$-- + adds numbers and joins texts.
+$function[plus;a;b]
+  $if[$numeric[$get[a]] && $numeric[$get[b]]]
+    $return[$number[$get[a]] + $number[$get[b]]]
+  $endif
+  $return[$join[$clean[$get[a]];$clean[$get[b]]]]
+$endfunction
+
+$-- == != < > <= >= as the old bots compared: numbers as numbers, else as text.
+$function[cmp;a;op;b]
+  $let[c;0]
+  $if[$type[$get[a]] == "bool" || $type[$get[b]] == "bool"]
+    $if[$truthy[$get[a]] != $truthy[$get[b]]]
+      $set[c;1]
+    $endif
+    $if[$get[op] != "==" && $get[op] != "!="]
+      $error[$join["yes/no values can't be compared with ";$get[op];"."]]
+    $endif
+    $-- (two ids of 16 or more digits are compared as text: as numbers they lose their last digits)
+  $elseif[$numeric[$get[a]] && $numeric[$get[b]] && !($count[$trim[$text[$get[a]]]] > 15 && $count[$trim[$text[$get[b]]]] > 15)]
+    $set[c;$number[$get[a]] - $number[$get[b]]]
+  $else
+    $let[ta;$text[$clean[$get[a]]]]
+    $let[tb;$text[$clean[$get[b]]]]
+    $if[$get[ta] < $get[tb]]
+      $set[c;-1]
+    $elseif[$get[ta] > $get[tb]]
+      $set[c;1]
+    $endif
+  $endif
+  $if[$get[op] == "=="]
+    $return[$get[c] == 0]
+  $elseif[$get[op] == "!="]
+    $return[$get[c] != 0]
+  $elseif[$get[op] == "<"]
+    $return[$get[c] < 0]
+  $elseif[$get[op] == ">"]
+    $return[$get[c] > 0]
+  $elseif[$get[op] == "<="]
+    $return[$get[c] <= 0]
+  $endif
+  $return[$get[c] >= 0]
+$endfunction
+
+$function[isNumber;x]
+  $return[$numeric[$get[x]]]
+$endfunction
+
+$-- The nth word (1 = first), or "".
+$function[word;text;n]
+  $return[$clean[$item[$split[$text[$get[text]]];$get[n]]]]
+$endfunction
+
+$-- Part number i of a split (the first is 0); -1 gives all the parts joined.
+$function[grab;parts;i]
+  $if[$get[parts] == nil]
+    $error[There is no such split. Make it first with split.]
+  $endif
+  $if[$get[i] == -1]
+    $let[out;""]
+    $each[p;$get[parts]]
+      $set[out;$join[$get[out];$get[p]]]
+    $endeach
+    $return[$get[out]]
+  $endif
+  $if[$get[i] != $floor[$get[i]] || $get[i] < 0 || $get[i] >= $count[$get[parts]]]
+    $return[""]
+  $endif
+  $return[$item[$get[parts];$get[i] + 1]]
+$endfunction
+
+$-- The split without the parts at these places (the first is 0).
+$function[purge;parts;a;b;c;d;e;f;g;h]
+  $let[gone;$list[$get[a];$get[b];$get[c];$get[d];$get[e];$get[f];$get[g];$get[h]]]
+  $let[out;$list[]]
+  $let[n;0]
+  $each[p;$get[parts]]
+    $let[keep;true]
+    $each[x;$get[gone]]
+      $if[$get[x] != nil && $number[$get[x]] == $get[n]]
+        $set[keep;false]
+      $endif
+    $endeach
+    $if[$get[keep]]
+      $add[$get[out];$get[p]]
+    $endif
+    $set[n;$get[n] + 1]
+  $endeach
+  $return[$get[out]]
+$endfunction
+
+$function[pick;a;b;c;d;e;f;g;h;i;j]
+  $let[all;$list[]]
+  $each[x;$list[$get[a];$get[b];$get[c];$get[d];$get[e];$get[f];$get[g];$get[h];$get[i];$get[j]]]
+    $if[$get[x] != nil]
+      $add[$get[all];$get[x]]
+    $endif
+  $endeach
+  $if[$count[$get[all]] == 0]
+    $return[""]
+  $endif
+  $return[$item[$get[all];$random[1;$count[$get[all]]]]]
+$endfunction
+
+$-- A part of the event, like field[ctx;server;name]; "" when the event has none (a direct message has no server).
+$function[field;ctx;a;b]
+  $let[x;$item[$get[ctx];$get[a]]]
+  $if[$get[b] == nil]
+    $return[$clean[$get[x]]]
+  $endif
+  $if[$type[$get[x]] != "table"]
+    $return[""]
+  $endif
+  $return[$clean[$item[$get[x];$get[b]]]]
+$endfunction
+
+$-- Something about a person by id (or the one who started the event), "" when there is nobody.
+$function[about;ctx;id;what]
+  $let[p;$who[$get[ctx];$get[id]]]
+  $if[$type[$get[p]] != "table"]
+    $return[""]
+  $endif
+  $return[$clean[$item[$get[p];$get[what]]]]
+$endfunction
+
+$-- A slash command option ("" when it was left out).
+$function[option;ctx;name]
+  $return[$field[$get[ctx];options;$get[name]]]
+$endfunction
+
+$function[arg;ctx;n]
+  $if[$type[$get[ctx.args]] != "list"]
+    $return[""]
+  $endif
+  $return[$clean[$item[$get[ctx.args];$get[n]]]]
+$endfunction
+
+$function[argCount;ctx]
+  $if[$type[$get[ctx.args]] != "list"]
+    $return[0]
+  $endif
+  $return[$count[$get[ctx.args]]]
+$endfunction
+
+$-- The id of the nth person mentioned (1 = first).
+$-- A copy of a message for a script that runs on every message: all its words, no command. The other files listening
+$-- to the same message keep theirs.
+$function[wholeMessage;msg]
+  $let[out;$table[]]
+  $each[k;$keys[$get[msg]]]
+    $insert[$get[out];$get[k];$item[$get[msg];$get[k]]]
+  $endeach
+  $insert[$get[out];args;$split[$get[msg.text]]]
+  $insert[$get[out];command;""]
+  $return[$get[out]]
+$endfunction
+
+$function[mentioned;ctx;n]
+  $if[$type[$get[ctx.mentions]] != "list"]
+    $return[""]
+  $endif
+  $if[$get[n] == nil]
+    $set[n;1]
+  $endif
+  $return[$clean[$item[$get[ctx.mentions];$get[n]]]]
+$endfunction

@@ -1,0 +1,297 @@
+{
+  "tab": "Bot",
+  "title": "Discord bot",
+  "about": "Run this folder's bot on Discord. Make the bot in the Discord Developer Portal, paste its token here, then Start bot. The script reads the token with $env[DISCORD_TOKEN].",
+  "secrets": [
+    {
+      "id": "token",
+      "label": "Bot token",
+      "env": "DISCORD_TOKEN",
+      "help": "Developer Portal > your application > Bot > Reset Token. Kept with Windows' own encryption for this folder only, never in a file of the project."
+    }
+  ],
+  "fields": [
+    {
+      "id": "prefix",
+      "label": "Prefix",
+      "env": "DISCORD_PREFIX",
+      "kind": "text",
+      "placeholder": "!",
+      "help": "What starts a prefix command, like !ping. Empty: !",
+      "status": "prefix {}"
+    },
+    {
+      "id": "server",
+      "label": "Test server id",
+      "env": "DISCORD_SERVER",
+      "kind": "id",
+      "placeholder": "optional",
+      "help": "Your test server: slash commands show there at once (for every server Discord can take up to an hour). In Discord: right-click the server > Copy Server ID."
+    }
+  ],
+  "run": {
+    "label": "Start bot",
+    "scripts": [
+      "index.naja",
+      "bot.naja",
+      "main.naja"
+    ]
+  },
+  "host": {
+    "label": "Nylon Hosting",
+    "secret": "token"
+  },
+  "simulate": {
+    "label": "Simulate",
+    "ask": "What does the test person send? A message like !ping, or a slash command like /give member:@bob amount:5. Nothing reaches Discord.",
+    "example": "!ping",
+    "env": {
+      "CONSTRUCT_DISCORD_SIM": "1",
+      "DISCORD_TOKEN": "simulate"
+    },
+    "play": "CONSTRUCT_DISCORD_PLAY",
+    "log": "CONSTRUCT_DISCORD_SIMLOG",
+    "data": {
+      "env": "CONSTRUCT_DISCORD_DATA",
+      "file": "discord-variables.json"
+    }
+  },
+  "groups": [
+    {
+      "id": "slash",
+      "label": "Slash commands",
+      "on": "^\\s*\\$(?:on\\[discord\\.Slash\\b|slash\\[([a-z0-9_-]+))",
+      "item": "\\.name\\]\\s*==\\s*\"([^\"]+)\"",
+      "prefix": "/",
+      "folder": "slash",
+      "make": {
+        "label": "Slash command",
+        "file": "{name}.naja",
+        "text": "$-- /{name}: {description}\n$use[discord]\n\n$slash[{name};{description}]{optionsLines}\n  $reply[/{name} works!{optionsShort}]\n$endslash\n",
+        "fields": [
+          {
+            "id": "name",
+            "label": "Command name",
+            "kind": "name",
+            "placeholder": "ping",
+            "pattern": "^[a-z0-9_-]{1,32}$",
+            "help": "Small letters, digits, - and _ (up to 32). People type /name."
+          },
+          {
+            "id": "description",
+            "label": "What it does",
+            "kind": "text",
+            "placeholder": "Replies pong",
+            "default": "A Construct command",
+            "help": "Shown under the command in Discord (up to 100 letters)."
+          },
+          {
+            "id": "options",
+            "label": "Options",
+            "kind": "options",
+            "max": 8,
+            "types": [
+              "text",
+              "whole",
+              "number",
+              "yesno",
+              "user",
+              "channel",
+              "role"
+            ],
+            "help": "What people fill in after the command, like amount or member. Read one with $option[name]."
+          }
+        ]
+      }
+    },
+    {
+      "id": "prefix",
+      "label": "Prefix commands",
+      "on": "^\\s*\\$(?:on\\[discord\\.Message\\b|prefix\\[([A-Za-z0-9_-]+))",
+      "item": "\\.command\\]\\s*==\\s*\"([^\"]+)\"|\\$prefixAlias\\[([A-Za-z0-9_-]+)",
+      "prefix": "{prefix}",
+      "folder": "prefix",
+      "make": {
+        "label": "Prefix command",
+        "file": "{name}.naja",
+        "text": "$-- {prefix}{name}\n$use[discord]\n\n$prefix[{name}]\n  $reply[{name} works!]\n$endprefix\n",
+        "fields": [
+          {
+            "id": "name",
+            "label": "Command name",
+            "kind": "name",
+            "placeholder": "ping",
+            "pattern": "^[A-Za-z0-9_-]{1,32}$",
+            "help": "Letters, digits, - and _. People type the prefix and the name, like !ping."
+          }
+        ]
+      }
+    },
+    {
+      "id": "events",
+      "label": "Events",
+      "on": "^\\s*\\$(?:on\\[discord\\.(\\w+)|event\\[(\\w+))",
+      "folder": "events",
+      "make": {
+        "label": "Event",
+        "file": "{file}.naja",
+        "text": "$-- {label}\n$use[discord]\n\n$event[{block}]\n  $print[{label}]\n$endevent\n",
+        "fields": [
+          {
+            "id": "event",
+            "label": "When",
+            "kind": "choice",
+            "choices": [
+              {
+                "value": "Join",
+                "label": "A member joins",
+                "param": "member",
+                "file": "join",
+                "block": "join"
+              },
+              {
+                "value": "Leave",
+                "label": "A member leaves",
+                "param": "member",
+                "file": "leave",
+                "block": "leave"
+              },
+              {
+                "value": "Reaction",
+                "label": "A reaction is added",
+                "param": "react",
+                "file": "reaction",
+                "block": "reaction"
+              },
+              {
+                "value": "Button",
+                "label": "A button is clicked",
+                "param": "click",
+                "file": "button",
+                "block": "button"
+              },
+              {
+                "value": "Ready",
+                "label": "The bot is ready",
+                "param": "bot",
+                "file": "ready",
+                "block": "ready"
+              },
+              {
+                "value": "Message",
+                "label": "Any message is sent",
+                "param": "msg",
+                "file": "message",
+                "block": "message"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "index": {
+    "label": "Index",
+    "describe": "\\$call\\[discord\\.slash;([^;\\]]+);([^;\\]]*)|^\\s*\\$slash\\[([^;\\]]+);([^;\\]]*)"
+  },
+  "pages": [
+    {
+      "id": "database",
+      "kind": "table",
+      "label": "Database",
+      "icon": "licence",
+      "about": "The bot's variables ($setMemberVar[...], $setUserVar, $setServerVar, $setGlobalVar): User ones follow a person everywhere, Member ones are per person on each server, Server ones per server, Global ones once for the whole bot.",
+      "file": "discord-variables.json",
+      "layout": {
+        "user": [
+          "person"
+        ],
+        "member": [
+          "server",
+          "person"
+        ],
+        "server": [
+          "server"
+        ],
+        "global": []
+      },
+      "empty": "No bot variables yet: $setMemberVar[...] (or $call[discord.setVar;...]) makes them, or add one above."
+    },
+    {
+      "id": "profile",
+      "kind": "form",
+      "label": "Test profile",
+      "icon": "info",
+      "about": "Who Simulate pretends to be. Nothing here reaches Discord.",
+      "fields": [
+        {
+          "id": "simPerson",
+          "label": "Person name",
+          "env": "DISCORD_SIM_PERSON",
+          "kind": "text",
+          "placeholder": "alice",
+          "help": "The pretend person who sends the messages and commands."
+        },
+        {
+          "id": "simServer",
+          "label": "Server name",
+          "env": "DISCORD_SIM_SERVER",
+          "kind": "text",
+          "placeholder": "Test Server"
+        },
+        {
+          "id": "simChannel",
+          "label": "Channel",
+          "env": "DISCORD_SIM_CHANNEL",
+          "kind": "text",
+          "placeholder": "general",
+          "help": "Without the #."
+        }
+      ]
+    },
+    {
+      "id": "sharding",
+      "kind": "form",
+      "label": "Sharding",
+      "icon": "chart",
+      "about": "Discord makes a bot in 2,500 servers or more split its connection into shards, each carrying part of the servers. The bot runs every shard itself and joins them up for your scripts: commands, events and variables work the same. $call[discord.shards] lists them; an event's server table names its shard.",
+      "fields": [
+        {
+          "id": "shards",
+          "label": "Shards",
+          "env": "DISCORD_SHARDS",
+          "kind": "text",
+          "placeholder": "auto",
+          "help": "auto (or empty): Discord says how many, one until the bot is in about 1,000 servers. Or a whole number from 1 to 64. Used by Start bot and on Nylon Hosting.",
+          "status": "shards {}"
+        }
+      ]
+    },
+    {
+      "id": "packages",
+      "kind": "packages",
+      "label": "Packages",
+      "icon": "folder",
+      "about": "Extra parts for your bot: levels, moderation, picture cards and more. Switch one on for this project and what it adds works in every script with $use[discord]; its settings show in its card."
+    },
+    {
+      "id": "installs",
+      "kind": "installs",
+      "label": "Installs",
+      "icon": "licence",
+      "about": "The libraries inside discord and their licences."
+    }
+  ],
+  "links": [
+    {
+      "label": "Discord Developer Portal",
+      "url": "https://discord.com/developers/applications"
+    }
+  ],
+  "wire": {
+    "main": "index.naja",
+    "before": "^\\s*\\$call\\[discord\\.start\\b",
+    "about": "index.naja loads every script in slash/, prefix/ and events/; Najova IDE keeps its $use lines when scripts are made, moved or deleted.",
+    "newMain": "$-- The bot starts here. Najova IDE adds a $use line for each script in slash/, prefix/ and events/.\n$use[discord]\n$call[discord.start;$env[DISCORD_TOKEN]]\n"
+  }
+}

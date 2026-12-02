@@ -1,0 +1,16 @@
+[
+  { "slash": "ping" },
+  { "slash": "balance" },
+  { "slash": "daily" },
+  { "slash": "daily" },
+  { "slash": "give", "options": { "member": "@bob", "amount": 30 } },
+  { "slash": "give", "options": { "member": "@bob", "amount": 500 } },
+  { "slash": "give", "options": { "member": "@alice", "amount": 1 } },
+  { "slash": "give", "options": { "member": "@bob", "amount": 0 } },
+  { "slash": "balance", "options": { "member": "@bob" } },
+  { "message": "!hello", "answers": 2 },
+  { "message": "!hi there friend", "answers": 2 },
+  { "join": "carol", "answers": 2 },
+  { "react": "⭐", "answers": 0 },
+  { "leave": "carol" }
+]

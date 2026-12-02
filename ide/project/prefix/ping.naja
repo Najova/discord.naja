@@ -1,0 +1,6 @@
+$-- !ping
+$use[discord]
+
+$prefix[ping]
+  $reply[Pong! $ping ms]
+$endprefix

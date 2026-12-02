@@ -1,0 +1,107 @@
+{
+  "id": "discord",
+  "name": "discord",
+  "version": "0.0.7",
+  "description": "Discord bots in Najova: slash commands, prefix commands, buttons, members, reactions and bot variables.",
+  "licence": "Apache-2.0",
+  "entry": "main.naja",
+  "helper": {
+    "run": [
+      "node",
+      "helper.mjs"
+    ]
+  },
+  "needs": [
+    "network",
+    "program:node"
+  ],
+  "ide": {
+    "panel": "ide/panel.json",
+    "templates": "ide/templates",
+    "project": "ide/project",
+    "panels": [
+      {
+        "id": "bot",
+        "title": "Discord bot",
+        "tab": "Bot",
+        "page": "ide/panel/index.wnaj"
+      }
+    ]
+  },
+  "init": {
+    "about": "A Discord bot. Make its commands from the menu: each one is its own file under slash/, prefix/ or events/, with its own code. Set the bot's token as DISCORD_TOKEN before naja run (or in Najova IDE's Bot tab).",
+    "project": "ide/project",
+    "main": "index.naja",
+    "items": "commands",
+    "kinds": [
+      {
+        "label": "slash command",
+        "folder": "slash",
+        "show": "/{name}",
+        "template": "ide/init/slash.naja",
+        "asks": [
+          {
+            "id": "name",
+            "label": "Name (people type /name)"
+          },
+          {
+            "id": "about",
+            "label": "What it does",
+            "default": "A new command"
+          }
+        ]
+      },
+      {
+        "label": "prefix command",
+        "folder": "prefix",
+        "show": "!{name}",
+        "template": "ide/init/prefix.naja",
+        "asks": [
+          {
+            "id": "name",
+            "label": "Name (people type !name)"
+          }
+        ]
+      },
+      {
+        "label": "event",
+        "folder": "events",
+        "show": "event {name}",
+        "template": "ide/init/event.naja",
+        "asks": [
+          {
+            "id": "name",
+            "label": "Which event?",
+            "choices": [
+              "ready",
+              "message",
+              "join",
+              "leave",
+              "reaction",
+              "button"
+            ]
+          }
+        ]
+      }
+    ],
+    "use": {
+      "file": "index.naja",
+      "line": "$use[{folder}/{name}]",
+      "before": "$start["
+    }
+  },
+  "cli": {
+    "commands": [
+      {
+        "name": "commands",
+        "about": "Lists the bot's commands",
+        "run": "cli/commands.naja"
+      },
+      {
+        "name": "new",
+        "about": "Makes a command: new slash|prefix|event <name> [what it does]",
+        "run": "cli/new.naja"
+      }
+    ]
+  }
+}

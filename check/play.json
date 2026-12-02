@@ -1,0 +1,14 @@
+[
+  {"slash":"ping"},
+  {"slash":"give","options":{"member":"@bob","amount":5}},
+  {"slash":"give","options":{"member":"@bob","amount":2}},
+  {"message":"!hi","answers":2},
+  {"message":"!count"},
+  {"message":"!count"},
+  {"message":"!card"},
+  {"message":"!blank"},
+  {"message":"!menu"},
+  {"click":"yes"},
+  {"message":"!boom"},
+  {"join":"carol"}
+]

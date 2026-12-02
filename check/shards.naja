@@ -1,0 +1,12 @@
+$-- discord's sharding check, on the mock gateway: DISCORD_SHARDS=2 runs two shards; /shards lists them.
+$use[..;discord]
+
+$slash[shards;List the shards]
+  $let[out;]
+  $each[s;$call[discord.shards]]
+    $set[out;$get[out]$get[s.id]:$get[s.state]:$get[s.servers] /]
+  $endeach
+  $reply[$get[out]]
+$endslash
+
+$start[$env[DISCORD_TOKEN]]

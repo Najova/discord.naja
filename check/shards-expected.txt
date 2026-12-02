@@ -1,0 +1,9 @@
+== DISCORD_SHARDS=2
+exit 0
+Online as Construct Test Bot on 2 shards.
+1 slash command registered for every server (Discord can take up to an hour to show them).
+sent reply to slash:shards in #general: 0:ready:1 /1:ready:0 /
+registered: /shards()
+== DISCORD_SHARDS=lots
+exit 1
+main.naja:21: Shards is auto or a whole number from 1 to 64, not "lots".

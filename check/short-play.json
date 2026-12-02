@@ -1,0 +1,12 @@
+[
+  {"slash":"ping"},
+  {"slash":"give","options":{"member":"@bob","amount":5}},
+  {"slash":"daily"},
+  {"slash":"give","options":{"member":"@bob","amount":0}},
+  {"slash":"give","options":{"member":"@alice","amount":3}},
+  {"slash":"give","options":{"member":"@bob","amount":4}},
+  {"slash":"give","options":{"member":"@bob","amount":7}},
+  {"message":"!hi there friend"},
+  {"message":"!hello"},
+  {"join":"carol"}
+]

@@ -1,0 +1,6 @@
+$-- The bot is ready
+$use[discord]
+
+$event[ready]
+  $print[$botName is online.]
+$endevent

@@ -1,0 +1,66 @@
+$-- A sample bot for discord's check (on the mock gateway, never real Discord).
+$use[..;discord]
+$call[discord.slash;ping;Is the bot there?]
+$call[discord.slash;give;Give coins to a member;member:user;amount:whole?]
+
+$on[discord.Ready;bot]
+  $print[ready as $get[bot.name]]
+$endon
+
+$on[discord.Slash;cmd]
+  $if[$get[cmd.name] == "ping"]
+    $call[discord.reply;$get[cmd];$format[Pong! {1}ms;$call[discord.ping]]]
+  $elseif[$get[cmd.name] == "give"]
+    $let[amount;$get[cmd.options.amount]]
+    $if[$get[amount] == nil]
+      $set[amount;1]
+    $endif
+    $let[key;$format[coins_{1};$get[cmd.options.member]]]
+    $let[had;$number[$call[discord.getVar;global;$get[key]]]]
+    $if[$get[had] == nil]
+      $set[had;0]
+    $endif
+    $call[discord.setVar;global;$get[key];$get[had] + $get[amount]]
+    $let[who;$call[discord.user;$get[cmd.options.member];$get[cmd]]]
+    $call[discord.reply;$get[cmd];$table[content;$format[{1} now has {2} coins.;$get[who.nick];$get[had] + $get[amount]];private;true]]
+  $endif
+$endon
+
+$on[discord.Message;msg]
+  $if[$get[msg.command] == "hi"]
+    $call[discord.reply;$get[msg];$call[discord.embed;Hello $get[msg.user.name];Welcome to $get[msg.server.name]!;#22aa55]]
+    $call[discord.react;$get[msg];👋]
+  $elseif[$get[msg.command] == "count"]
+    $let[n;$sum[$call[discord.getVar;user;count;$get[msg];0];1]]
+    $call[discord.setVar;user;count;$get[n];$get[msg]]
+    $call[discord.reply;$get[msg];$format[Counted {1};$get[n]]]
+  $elseif[$get[msg.command] == "card"]
+    $call[discord.reply;$get[msg];$table[content;A card;embed;$call[discord.embed;Card;Named colour;purple]]]
+  $elseif[$get[msg.command] == "blank"]
+    $try
+      $call[discord.reply;$get[msg];$table[embed;$table[color;red]]]
+    $catch[e]
+      $call[discord.reply;$get[msg];$get[e]]
+    $endtry
+  $elseif[$get[msg.command] == "menu"]
+    $call[discord.reply;$get[msg];$table[content;Pick one;buttons;$list[$call[discord.button;Yes;yes;green];$call[discord.button;No;no;red]]]]
+  $elseif[$get[msg.command] == "boom"]
+    $try
+      $call[discord.react;nothing;x]
+    $catch[e]
+      $call[discord.reply;$get[msg];$get[e]]
+    $endtry
+  $endif
+$endon
+
+$on[discord.Button;click]
+  $call[discord.reply;$get[click];$table[content;You picked $get[click.id].;private;true]]
+$endon
+
+$on[discord.Join;member]
+  $call[discord.addRole;$get[member];$get[member.user.id];Member]
+  $print[$get[member.user.name] joined]
+$endon
+
+$let[me;$call[discord.start;mock-token]]
+$print[$get[me.name] is online]

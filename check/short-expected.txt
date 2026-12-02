@@ -1,0 +1,17 @@
+exit 0
+Online as Construct Test Bot.
+ready
+3 slash commands registered for every server (Discord can take up to an hour to show them).
+carol joined
+sent reply to slash:ping in #general: Pong! 42 ms
+sent reply to slash:give in #general: You only have 0 coins. (private)
+sent reply to slash:daily in #general: alice now has 10 coins.
+sent reply to slash:give in #general: Give at least 1 coin. (private)
+sent reply to slash:give in #general: You can't give coins to yourself. (private)
+sent reply to slash:give in #general: <@100000000000001005> gave 4 coins to <@100000000000001006>.
+sent reply to slash:give in #general: You only have 6 coins. (private)
+sent reply to 100000000000001022 in #general: Hello alice, welcome to Test Server!
+You said: there friend
+sent reply to 100000000000001024 in #general: Hello alice, welcome to Test Server!
+You said: 
+registered: /ping() /give(member,amount) /daily()

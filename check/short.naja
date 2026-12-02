@@ -1,0 +1,42 @@
+$-- discord's check of the short style (0.0.5), on the mock gateway: a /give command as it is after a move.
+$use[..;discord]
+
+$slash[ping;Is the bot there?]
+  $reply[Pong! $ping ms]
+$endslash
+
+$slash[give;Give coins to another member]
+  $slashOption[member;user;Who gets the coins]
+  $slashOption[amount;whole;How many]
+  $onlyIf[$option[amount] > 0;Give at least 1 coin.]
+  $onlyIf[$option[member] != $authorID;You can't give coins to yourself.]
+  $if[$getMemberVar[coins] >= $option[amount]]
+    $setMemberVar[coins;$getMemberVar[coins] - $option[amount]]
+    $setMemberVar[coins;$getMemberVar[coins;$option[member]] + $option[amount];$option[member]]
+    $reply[$userMention gave $option[amount] coins to $userMention[$option[member]].]
+  $else
+    $reply[You only have $getMemberVar[coins] coins.]
+    $ephemeral
+  $endif
+$endslash
+
+$slash[daily;Get 10 coins]
+  $setMemberVar[coins;$getMemberVar[coins] + 10]
+  $reply[$username now has $getMemberVar[coins] coins.]
+$endslash
+
+$prefix[hi]
+  $prefixAlias[hello]
+  $reply[Hello $username, welcome to $serverName!]
+  $reply[You said: $message]
+$endprefix
+
+$event[ready]
+  $print[ready]
+$endevent
+
+$event[join]
+  $print[$username joined]
+$endevent
+
+$start[$env[DISCORD_TOKEN]]

@@ -1,0 +1,20 @@
+exit 0
+Online as Construct Test Bot.
+ready as Construct Test Bot
+Construct Test Bot is online
+2 slash commands registered for every server (Discord can take up to an hour to show them).
+carol joined
+sent reply to slash:ping in #general: Pong! 42ms
+sent reply to slash:give in #general: bob now has 5 coins. (private)
+sent reply to slash:give in #general: bob now has 7 coins. (private)
+sent reply to 100000000000001014 in #general:  [embed Hello alice]
+sent react: 👋
+sent reply to 100000000000001017 in #general: Counted 1
+sent reply to 100000000000001019 in #general: Counted 2
+sent reply to 100000000000001021 in #general: A card [embed Card]
+sent reply to 100000000000001023 in #general: An embed needs a title or a description.
+sent reply to 100000000000001025 in #general: Pick one [Yes, No]
+sent reply to button:yes in #general: You picked yes. (private)
+sent reply to 100000000000001030 in #general: discord.react needs a message, command or click the bot got in the last 15 minutes (its ref).
+sent roleAdd: 100000000000001032 +Member
+registered: /ping() /give(member,amount)

@@ -1,0 +1,18 @@
+$-- A Discord bot: /hello says hello, !ping answers with the bot's ping.
+$-- In the Bot tab: paste the token (Token), set the Prefix and your Test server id, then press Start bot.
+$use[discord]
+
+$event[ready]
+  $print[$botName is online.]
+$endevent
+
+$slash[hello;Say hello]
+  $reply[Hello, $displayName!]
+$endslash
+
+$prefix[ping]
+  $reply[Pong! $ping ms]
+$endprefix
+
+$-- The prefix and test server come from the Bot tab; $table[prefix;?] here would win over it.
+$start[$env[DISCORD_TOKEN]]

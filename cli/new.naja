@@ -1,0 +1,43 @@
+$-- naja discord new slash|prefix|event <name> [what it does]: a command in its own file, and its $use line in index.naja.
+$let[project;$env[NAJOVA_PROJECT]]
+$let[kind;$lower[$item[$args;1]]]
+$let[name;$item[$args;2]]
+$let[about;$item[$args;3]]
+$if[$get[about] == nil]
+  $set[about;A new command]
+$endif
+$let[folder;]
+$if[$get[kind] == "slash"]
+  $set[folder;slash]
+$elseif[$get[kind] == "prefix"]
+  $set[folder;prefix]
+$elseif[$get[kind] == "event"]
+  $set[folder;events]
+$else
+  $print[Which kind? naja discord new slash|prefix|event <name>, like naja discord new slash hello "Say hello".]
+  $exit[2]
+$endif
+$if[$get[name] == nil]
+  $print[It needs a name, like naja discord new $get[kind] hello.]
+  $exit[2]
+$endif
+$let[file;$join[$get[project];/;$get[folder];/;$get[name];.naja]]
+$if[$exists[$get[file]]]
+  $print[$get[folder]/$get[name].naja is there already.]
+  $exit[1]
+$endif
+$let[template;$readFile[$join[$env[NAJOVA_EXTENSION];/ide/init/;$get[kind];.naja]]]
+$makeFolder[$join[$get[project];/;$get[folder]]]
+$writeFile[$get[file];$replace[$replace[$get[template];{name};$get[name]];{about};$get[about]]]
+$-- the bot's main file gets $use[folder/name] before its $start line
+$let[main;$join[$get[project];/index.naja]]
+$if[$exists[$get[main]]]
+  $let[code;$readFile[$get[main]]]
+  $let[line;$join["$use[";$get[folder];/;$get[name];"]"]]
+  $if[$find[$get[code];"$start["] > 0]
+    $writeFile[$get[main];$replace[$get[code];"$start[";$join[$get[line];\n;"$start["]]]
+  $else
+    $writeFile[$get[main];$get[code]\n$get[line]\n]
+  $endif
+$endif
+$print[Made $get[folder]/$get[name].naja. Open it to write what it does, then naja run starts the bot.]

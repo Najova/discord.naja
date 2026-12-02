@@ -1,0 +1,8 @@
+{
+  "name": "discord",
+  "version": "0.0.2",
+  "private": true,
+  "type": "module",
+  "description": "The helper of the discord extension (run by Najova).",
+  "dependencies": { "discord.js": "^14.16.3" }
+}

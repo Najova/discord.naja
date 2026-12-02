@@ -1,0 +1,6 @@
+$-- /hello: Say hello
+$use[discord]
+
+$slash[hello;Say hello]
+  $reply[Hello, $displayName!]
+$endslash

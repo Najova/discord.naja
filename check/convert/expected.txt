@@ -1,0 +1,29 @@
+convert exit 0
+9 scripts in Starter bot.construct. This writes:
+  <scratch>\starter-bot.naja
+  <scratch>\legacy.naja
+and keeps a copy of Starter bot.construct as Starter bot.construct.bak.
+Done: starter-bot.naja.
+Everything converted.
+backup kept: true
+exit 0
+Online as Construct Test Bot.
+4 slash commands registered to server 900000000000000001 (ready at once).
+alice gave a star (1 in all)
+sent reply to slash:ping in #general: Pong! 42ms
+sent reply to slash:balance in #general:  [embed Wallet of alice]
+sent reply to slash:daily in #general: You got 100 coins! You now have 100. [Try for a bonus]
+sent reply to slash:daily in #general: Come back in 24 hours. (private)
+sent reply to slash:give in #general: <@100000000000001005> gave 30 coins to <@100000000000001006>.
+sent reply to slash:give in #general: You only have 70 coins. (private)
+sent reply to slash:give in #general: You can't give coins to yourself. (private)
+sent reply to slash:give in #general: Give at least 1 coin. (private)
+sent reply to slash:balance in #general:  [embed Wallet of bob]
+sent reply to 100000000000001026 in #general: Hello alice! Try !hello and some words.
+sent react: 👋
+sent reply to 100000000000001029 in #general: Hello alice, you said: there friend
+sent react: 👋
+sent send in #welcome: Welcome <@100000000000001032>! You are visitor number 1.
+sent roleAdd: 100000000000001032 +Member
+sent send in #welcome: carol has left. We are now 2.
+registered: /ping() /balance(member) /daily() /give(member,amount)

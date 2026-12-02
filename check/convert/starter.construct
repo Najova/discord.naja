@@ -1,0 +1,80 @@
+{
+ "format": "nylonlabs-construct",
+ "version": 2,
+ "id": "starter0001",
+ "name": "Starter bot",
+ "settings": {
+  "prefix": "!",
+  "guildId": "900000000000000001"
+ },
+ "variables": [
+  {
+   "name": "coins",
+   "kind": "member",
+   "default": 0
+  },
+  {
+   "name": "joins",
+   "kind": "server",
+   "default": 0
+  },
+  {
+   "name": "stars",
+   "kind": "user",
+   "default": 0
+  },
+  {
+   "name": "totalStars",
+   "kind": "global",
+   "default": 0
+  }
+ ],
+ "folders": [],
+ "scripts": [
+  {
+   "id": "ping",
+   "lang": "conp",
+   "source": "# The smallest command: a slash command that answers at once.\nwhen /ping \"Check that the bot is awake\"\n  reply \"Pong! {bot.ping}ms\"\n"
+  },
+  {
+   "id": "balance",
+   "lang": "conp",
+   "source": "when /balance \"See how many coins someone has\"\n  option member: user \"Whose coins (leave out for your own)\" optional\n  if option.member == \"\"\n    set who = user.id\n  else\n    set who = option.member\n  embed\n    title \"Wallet of {user(who).name}\"\n    description \"{member(who).coins} coins\"\n    color green\n    field \"Server\", server.name inline\n    footer \"Get more with /daily\"\n"
+  },
+  {
+   "id": "daily",
+   "lang": "cc1",
+   "source": "$slashCommand[daily;Collect your daily coins]\n$c[Once a day per person: the cooldown says how long to wait]\n$cooldown[86400;Come back in $round[$divide[$cooldownLeft;3600]] hours.]\n$setMemberVar[coins;$sum[$getMemberVar[coins];100]]\nYou got 100 coins! You now have $getMemberVar[coins].\n$addButton[bonus;Try for a bonus;green]\n"
+  },
+  {
+   "id": "bonus",
+   "lang": "cc1",
+   "source": "$event[buttonClick;bonus]\n$var[roll;$random[1;6]]\n$if[$var[roll]==6]\n  $setMemberVar[coins;$sum[$getMemberVar[coins];50]]\n  A six! 50 bonus coins for $username.\n$else\n  You rolled $var[roll]. No bonus this time.\n  $ephemeral\n$endif\n"
+  },
+  {
+   "id": "give",
+   "lang": "conp",
+   "source": "when /give \"Give coins to another member\"\n  option member: user \"Who gets the coins\"\n  option amount: whole \"How many\"\n  require option.amount > 0 else \"Give at least 1 coin.\"\n  require option.member != user.id else \"You can't give coins to yourself.\"\n  if member.coins >= option.amount\n    set member.coins = member.coins - option.amount\n    set member(option.member).coins = member(option.member).coins + option.amount\n    reply \"{user.mention} gave {option.amount} coins to {user(option.member).mention}.\"\n  else\n    reply \"You only have {member.coins} coins.\"\n      private\n"
+  },
+  {
+   "id": "hello",
+   "lang": "cc1",
+   "source": "$prefixCommand[hello;hi]\n$if[$argCount==0]\n  Hello $username! Try !hello and some words.\n$else\n  Hello $username, you said: $message\n$endif\n$addReaction[👋]\n"
+  },
+  {
+   "id": "welcome",
+   "lang": "conp",
+   "source": "when member joins\n  set server.joins = server.joins + 1\n  send \"Welcome {user.mention}! You are visitor number {server.joins}.\"\n  addRole \"Member\"\n"
+  },
+  {
+   "id": "bye",
+   "lang": "cc1",
+   "source": "$event[memberLeave]\n$sendTo[channel]\n$username has left. We are now $membersCount.\n"
+  },
+  {
+   "id": "stars",
+   "lang": "conp",
+   "source": "when reaction is added\n  if reaction.emoji == \"⭐\"\n    set user.stars = user.stars + 1\n    set global.totalStars = global.totalStars + 1\n    log \"{user.name} gave a star ({global.totalStars} in all)\"\n"
+  }
+ ]
+}

@@ -1,0 +1,6 @@
+$-- !{name}
+$use[discord]
+
+$prefix[{name}]
+  $reply[You used {name}.]
+$endprefix

@@ -1,0 +1,21 @@
+$-- naja discord commands: the bot's commands, one line each (the first $-- line of each file says what it does).
+$let[project;$env[NAJOVA_PROJECT]]
+$let[found;0]
+$each[folder;$list[slash;prefix;events]]
+  $if[$exists[$join[$get[project];/;$get[folder]]]]
+    $each[name;$sort[$files[$join[$get[project];/;$get[folder]]]]]
+      $if[$endsWith[$get[name];.naja]]
+        $let[first;$trim[$item[$split[$readFile[$join[$get[project];/;$get[folder];/;$get[name]]];\n];1]]]
+        $let[about;]
+        $if[$startsWith[$get[first];"$--"]]
+          $set[about;$trim[$replace[$get[first];"$--";]]]
+        $endif
+        $print[$get[folder]/$get[name]    $get[about]]
+        $set[found;$get[found] + 1]
+      $endif
+    $endeach
+  $endif
+$endeach
+$if[$get[found] == 0]
+  $print[No commands yet: naja discord new slash hello "Say hello" makes one.]
+$endif

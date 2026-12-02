@@ -1,0 +1,147 @@
+$-- The Bot panel (naja panel discord): start and stop the bot, its live log, its commands with their code, and its
+$-- variables. The token is kept only while the panel is open (in this browser's session), never in a file.
+$let[project;$env[NAJOVA_PROJECT]]
+$let[open;$request[query.open]]
+$let[kinds;$list[slash;prefix;events]]
+
+$-- the commands: one file each under slash/, prefix/ and events/
+$let[commands;$list[]]
+$each[folder;$get[kinds]]
+  $if[$exists[$join[$get[project];/;$get[folder]]]]
+    $each[name;$sort[$files[$join[$get[project];/;$get[folder]]]]]
+      $if[$endsWith[$get[name];.naja]]
+        $let[first;$trim[$item[$split[$readFile[$join[$get[project];/;$get[folder];/;$get[name]]];\n];1]]]
+        $let[about;]
+        $if[$startsWith[$get[first];"$--"]]
+          $set[about;$trim[$replace[$get[first];"$--";]]]
+        $endif
+        $add[$get[commands];$table[file;$join[$get[folder];/;$get[name]];about;$get[about]]]
+      $endif
+    $endeach
+  $endif
+$endeach
+
+$-- an open command must be one of them (never a path outside the project)
+$let[openOk;false]
+$each[c;$get[commands]]
+  $if[$item[$get[c];file] == $get[open]]
+    $set[openOk;true]
+  $endif
+$endeach
+
+$-- the bot's variables (discord-variables.json, written by the bot)
+$let[vars;$table[]]
+$if[$exists[$join[$get[project];/discord-variables.json]]]
+  $set[vars;$fromJson[$readFile[$join[$get[project];/discord-variables.json]]]]
+$endif
+
+$let[state;Not running.]
+$if[$session[bot] != nil]
+  $set[state;Running (started from this panel).]
+$endif
+
+$page[Discord bot]
+  $heading[Discord bot]
+  $paragraph[$get[project]]
+  $row
+    $input[token;Bot token;type=password;placeholder=Developer Portal, Bot, Reset Token]
+    $button[Start bot;name=start]
+    $button[Stop;name=stop]
+  $endrow
+  $paragraph[$get[state];name=status]
+  $heading[Live log;2]
+  $code[ ;name=log]
+
+  $heading[Commands;2]
+  $if[$count[$get[commands]] == 0]
+    $paragraph[No commands yet. In a terminal in the project: naja discord new slash hello "Say hello".]
+  $else
+    $items
+      $each[c;$get[commands]]
+        $link[$item[$get[c];file]  $item[$get[c];about];?open=$item[$get[c];file]]
+      $endeach
+    $enditems
+  $endif
+  $if[$get[openOk]]
+    $heading[$get[open];3]
+    $input[code;Code;type=textarea;value=$readFile[$join[$get[project];/;$get[open]]]]
+    $button[Save;name=save]
+    $paragraph[ ;name=saved]
+  $endif
+
+  $heading[Variables;2]
+  $let[global;$item[$get[vars];global]]
+  $if[$get[global] == nil || $count[$keys[$get[global]]] == 0]
+    $paragraph[No global variables yet.]
+  $else
+    $sheet[Name;Value]
+      $each[k;v;$get[global]]
+        $cells[$get[k];$get[v]]
+      $endeach
+    $endsheet
+  $endif
+  $sheet[Kept for;How many]
+    $each[scope;$list[user;member;server]]
+      $let[b;$item[$get[vars];$get[scope]]]
+      $let[n;0]
+      $if[$get[b] != nil]
+        $set[n;$count[$keys[$get[b]]]]
+      $endif
+      $cells[$get[scope];$get[n]]
+    $endeach
+  $endsheet
+$endpage
+
+$on[start.Clicked]
+  $let[token;$trim[$get[token.value]]]
+  $if[$get[token] == ""]
+    $set[token;$session[token]]
+  $endif
+  $if[$get[token] == nil || $get[token] == ""]
+    $setProperty[$get[status];text;Paste the bot's token first.]
+  $elseif[$session[bot] != nil]
+    $setProperty[$get[status];text;The bot is running already: Stop it first.]
+  $else
+    $setSession[token;$get[token]]
+    $let[id;$startProgram[$env[NAJOVA_EXE];$list[run;index.naja;--allow];$get[project];$table[DISCORD_TOKEN;$get[token]]]]
+    $setSession[bot;$get[id]]
+    $setProperty[$get[status];text;Starting...]
+  $endif
+$endon
+
+$on[stop.Clicked]
+  $if[$session[bot] == nil]
+    $setProperty[$get[status];text;Not running.]
+  $else
+    $try
+      $stopProgram[$session[bot]]
+    $catch
+    $endtry
+    $setSession[bot;nil]
+    $setProperty[$get[status];text;Stopped.]
+  $endif
+$endon
+
+$on[log.Ticked]
+  $if[$session[bot] != nil]
+    $try
+      $let[out;$programOutput[$session[bot]]]
+      $setProperty[$get[log];text;$item[$get[out];text]]
+      $if[$item[$get[out];running]]
+        $setProperty[$get[status];text;Running.]
+      $else
+        $setProperty[$get[status];text;The bot stopped (code $item[$get[out];code]).]
+      $endif
+    $catch
+      $setSession[bot;nil]
+      $setProperty[$get[status];text;Not running.]
+    $endtry
+  $endif
+$endon
+
+$on[save.Clicked]
+  $if[$get[openOk]]
+    $writeFile[$join[$get[project];/;$get[open]];$get[code.value]]
+    $setProperty[$get[saved];text;Saved. Stop and start the bot to use it.]
+  $endif
+$endon
