@@ -1,4 +1,4 @@
-# discord
+# Discord.naja
 
 Discord bots in Najova (`.naja`). In the Najova IDE: paste the bot's token in the **Bot** tab, make a script from the **Discord bot** template (New script), then **Start bot**. From a terminal: `naja run bot.naja` with the token in `DISCORD_TOKEN`. The first run asks to allow what it needs (network, Node).
 
@@ -117,7 +117,7 @@ A package is a folder in `packages/` with:
   its card on the Packages page. The bot gets each one as the env value named by `env` (read it with `$env[NAME]`).
 - `README.md`.
 
-A name in `adds` must not be one discord already has (`$timeout`, `$reply` ...) or one the package's own name takes
+A name in `adds` must not be one Discord.naja already has (`$timeout`, `$reply` ...) or one the package's own name takes
 (the package `xp` can't add `$xp`): Najova stops with the reason.
 - **On Nylon Hosting** bots run with `--safe`: files only inside the bot's folder, and `$fetch` is off (Discord and the packages work as usual).
 - **Variables** are kept in `discord-variables.json` next to the bot, in the same form as the Construct app's.

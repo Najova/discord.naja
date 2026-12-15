@@ -1,6 +1,7 @@
 {
   "id": "discord",
   "name": "discord",
+  "title": "Discord.naja",
   "version": "0.0.7",
   "description": "Discord bots in Najova: slash commands, prefix commands, buttons, members, reactions and bot variables.",
   "licence": "Apache-2.0",
