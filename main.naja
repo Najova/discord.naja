@@ -971,6 +971,16 @@ $function[messageAt;channelID;messageID]
   $return[/channels/$get[channelID]/messages/$get[messageID]]
 $endfunction
 
+$-- Sends a message to a channel straight away (not part of the answer): gives its ID, or nil when Discord refused.
+$function[sendMessage;channelID;words]
+  $let[got;$rest.request[POST;/channels/$get[channelID]/messages;$table[content;$get[words];allowed_mentions;$table[parse;$list[users]]]]]
+  $if[$get[got.ok] != true]
+    $print[Discord.naja could not send a message to $get[channelID] ($get[got.status]): $toJson[$get[got.data]]]
+    $return[nil]
+  $endif
+  $return[$get[got.data.id]]
+$endfunction
+
 $function[deleteMessage;channelID;messageID]
   $return[$act[delete the message;DELETE;$messageAt[$get[channelID];$get[messageID]];nil]]
 $endfunction
