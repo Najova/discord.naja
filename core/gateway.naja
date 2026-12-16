@@ -24,10 +24,11 @@ $let[resumeAt;nil]
 $let[tries;0]
 $let[stopped;no]
 $let[loginFile;.discord-naja/logins.json]
+$let[logFile;.discord-naja/gateway.log]
 $let[mostLogins;900]
 $let[beatAt;nil]
 $let[latency;nil]
-$private[address;token;intents;onEvent;onStop;gw;beat;acked;seq;session;resumeAt;tries;stopped;loginFile;mostLogins;beatAt;latency]
+$private[address;token;intents;onEvent;onStop;gw;beat;acked;seq;session;resumeAt;tries;stopped;loginFile;logFile;mostLogins;beatAt;latency]
 
 $-- Logs in and keeps the bot connected until $gateway.logOut or a mistake that retrying can't fix.
 $-- usage: $gateway.connect[$env[DISCORD_TOKEN];513;$get[handle];$get[giveUp]]
@@ -108,8 +109,17 @@ $function[open]
     $heard[$fromJson[$get[m]]]
   $endon
   $on[gw.Closed;why]
+    $note[closed: $get[why.code] $get[why.reason]]
     $lost[$get[why.code];$get[why.reason]]
   $endon
+$endfunction
+
+$-- One line in .discord-naja/gateway.log: when the connection opens, drops, resumes or starts over, and why.
+$function[note;what]
+  $try
+    $appendFile[$get[logFile];$isoDate $get[what]\n]
+  $catch[e]
+  $endtry
 $endfunction
 
 $-- One gateway message from Discord.
@@ -120,8 +130,10 @@ $function[heard;d]
     $if[$get[d.t] == "READY"]
       $set[session;$get[d.d.session_id]]
       $set[resumeAt;$join[$list[$get[d.d.resume_gateway_url];/?v=10&encoding=json]]]
+      $note[ready (new session)]
       $set[tries;0]
     $elseif[$get[d.t] == "RESUMED"]
+      $note[resumed]
       $set[tries;0]
     $endif
     $call[onEvent;$get[d.t];$get[d.d]]
@@ -141,6 +153,7 @@ $function[heard;d]
     $beatNow
   $elseif[$get[op] == 7]
     $-- Discord asks for a reconnect: a close that isn't 1000 keeps the session so it can resume.
+    $note[Discord asked for a reconnect (op 7)]
     $call[gw.Close;4000;reconnect]
   $elseif[$get[op] == 9]
     $-- Invalid session: d says whether it can be resumed. If not, start a new one after a short wait.
@@ -148,6 +161,7 @@ $function[heard;d]
       $set[session;nil]
       $set[seq;nil]
     $endif
+    $note[invalid session (op 9), can resume: $get[d.d]]
     $call[gw.Close;4000;invalid session]
   $endif
 $endfunction

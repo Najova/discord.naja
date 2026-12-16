@@ -128,6 +128,8 @@ for (const [token, seconds, outs, logs, nots] of cases) {
 	bot(root, token, seconds);
 	const logins = path.join(root, ".discord-naja", "logins.json");
 	fs.rmSync(logins, { force: true });
+	const gwlog = path.join(root, ".discord-naja", "gateway.log");
+	fs.rmSync(gwlog, { force: true });
 	if (token === "capped") {
 		fs.mkdirSync(path.dirname(logins), { recursive: true });
 		const now = Date.now() / 1000;
@@ -137,6 +139,10 @@ for (const [token, seconds, outs, logs, nots] of cases) {
 	const log = (g.log[token] || []).map((l) => l.what).join("\n");
 	const miss = [...outs.filter((w) => !out.includes(w)).map((w) => `output lacks "${w}"`), ...logs.filter((w) => !log.includes(w)).map((w) => `gateway saw no "${w}"`), ...(token === "capped" && log.includes("identify") ? ["identified anyway"] : []), ...nots.filter((w) => out.includes(w) || (w === "resume" && log.includes("resume"))).map((w) => `has "${w}"`)];
 	if (token === "invalid" && (log.match(/identify/g) || []).length < 2) miss.push("did not identify again after op 9");
+	// the bot's own log says why it reconnected
+	const said = fs.existsSync(gwlog) ? fs.readFileSync(gwlog, "utf8") : "";
+	const want = { drop: ["ready (new session)", "closed:", "resumed"], reconnect: ["op 7"], invalid: ["op 9"] }[token] || [];
+	for (const w of want) if (!said.includes(w)) miss.push(`gateway.log lacks "${w}"`);
 	console.log(`${miss.length ? "FAIL" : "ok  "} ${token}${miss.length ? `: ${miss.join("; ")}\n--- output:\n${out}--- gateway:\n${log}` : ""}`);
 	if (miss.length) failed++;
 }
