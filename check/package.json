@@ -1,0 +1,9 @@
+{
+  "name": "discord-naja-checks",
+  "private": true,
+  "description": "Test tools for Discord.naja (not part of the extension).",
+  "type": "module",
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

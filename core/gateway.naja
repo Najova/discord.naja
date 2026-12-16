@@ -1,0 +1,231 @@
+$-- Discord.naja's connection to Discord's gateway, all in Najova ($socket, Workbench).
+$--   $gateway.connect[token;intents;onEvent;onStop]   logs in; onEvent gets (name, data) for each event,
+$--                                                   onStop gets a message when the bot has to stop for good
+$--   $gateway.send[op;data]                           sends a gateway message (presence, for one)
+$--   $gateway.logOut                                   logs out
+$-- What it looks after (owner 2026-12-17, "All Najova, tested hard"): the heartbeat and its acknowledgement (no
+$-- acknowledgement before the next beat means the connection is dead: reconnect), resuming after a drop,
+$-- Discord's reconnect (op 7) and invalid session (op 9), waits that grow between tries, and a stop instead
+$-- of a retry when the token or the intents are wrong. Logins are counted: a bot that logs in more than
+$-- 900 times in a day stops, long before Discord's limit of 1,000 resets the token.
+
+$let[address;wss://gateway.discord.gg/?v=10&encoding=json]
+$let[token;nil]
+$let[intents;0]
+$let[onEvent;nil]
+$let[onStop;nil]
+$let[gw;nil]
+$let[beat;nil]
+$let[acked;yes]
+$let[seq;nil]
+$let[session;nil]
+$let[resumeAt;nil]
+$let[tries;0]
+$let[stopped;no]
+$let[loginFile;.discord-naja/logins.json]
+$let[mostLogins;900]
+$private[address;token;intents;onEvent;onStop;gw;beat;acked;seq;session;resumeAt;tries;stopped;loginFile;mostLogins]
+
+$-- Logs in and keeps the bot connected until $gateway.logOut or a mistake that retrying can't fix.
+$-- usage: $gateway.connect[$env[DISCORD_TOKEN];513;$get[handle];$get[giveUp]]
+$function[connect;newToken;newIntents;eventFunction;stopFunction]
+  $set[token;$get[newToken]]
+  $set[intents;$get[newIntents]]
+  $set[onEvent;$get[eventFunction]]
+  $set[onStop;$get[stopFunction]]
+  $set[stopped;no]
+  $-- Tests point the bot at a fake gateway (check/gateway-tests.mjs).
+  $if[$env[DISCORD_NAJA_GATEWAY] != nil]
+    $set[address;$env[DISCORD_NAJA_GATEWAY]]
+  $endif
+  $open
+$endfunction
+
+$-- Sends one gateway message: op is its number, data what goes in d.
+$function[send;op;data]
+  $if[$get[gw] == nil || !$!gw.open]
+    $return[no]
+  $endif
+  $call[gw.Send;$toJson[$table[op;$get[op];d;$get[data]]]]
+  $return[yes]
+$endfunction
+
+$-- Logs out: the session ends and nothing reconnects.
+$function[logOut]
+  $set[stopped;yes]
+  $stopBeat
+  $if[$get[gw] != nil && $!gw.open]
+    $call[gw.Close;1000;bye]
+  $endif
+$endfunction
+
+$-- How many logins in the last day; adds this one, or says no when there have been too many.
+$function[countLogin]
+  $let[times;$list[]]
+  $if[$exists[$get[loginFile]]]
+    $try
+      $set[times;$fromJson[$readFile[$get[loginFile]]]]
+    $catch[why]
+      $set[times;$list[]]
+    $endtry
+  $endif
+  $let[kept;$list[]]
+  $let[since;$sub[$now;86400]]
+  $each[t;$get[times]]
+    $if[$get[t] > $get[since]]
+      $push[$get[kept];$get[t]]
+    $endif
+  $endeach
+  $if[$count[$get[kept]] >= $get[mostLogins]]
+    $return[no]
+  $endif
+  $push[$get[kept];$now]
+  $makeFolder[.discord-naja]
+  $writeFile[$get[loginFile];$toJson[$get[kept]]]
+  $return[yes]
+$endfunction
+
+$-- Opens the socket (to the resume address when there is a session to resume).
+$function[open]
+  $let[to;$get[address]]
+  $if[$get[session] != nil && $get[resumeAt] != nil]
+    $set[to;$get[resumeAt]]
+  $endif
+  $try
+    $set[gw;$socket[$get[to]]]
+  $catch[why]
+    $retryLater[$get[why]]
+    $return[nil]
+  $endtry
+  $on[gw.Message;m]
+    $heard[$fromJson[$get[m]]]
+  $endon
+  $on[gw.Closed;why]
+    $lost[$get[why.code];$get[why.reason]]
+  $endon
+$endfunction
+
+$-- One gateway message from Discord.
+$function[heard;d]
+  $let[op;$get[d.op]]
+  $if[$get[op] == 0]
+    $set[seq;$get[d.s]]
+    $if[$get[d.t] == "READY"]
+      $set[session;$get[d.d.session_id]]
+      $set[resumeAt;$join[$list[$get[d.d.resume_gateway_url];/?v=10&encoding=json]]]
+      $set[tries;0]
+    $elseif[$get[d.t] == "RESUMED"]
+      $set[tries;0]
+    $endif
+    $call[onEvent;$get[d.t];$get[d.d]]
+  $elseif[$get[op] == 10]
+    $startBeat[$div[$get[d.d.heartbeat_interval];1000]]
+    $if[$get[session] != nil]
+      $send[6;$table[token;$get[token];session_id;$get[session];seq;$get[seq]]]
+    $else
+      $identify
+    $endif
+  $elseif[$get[op] == 11]
+    $set[acked;yes]
+  $elseif[$get[op] == 1]
+    $beatNow
+  $elseif[$get[op] == 7]
+    $-- Discord asks for a reconnect: a close that isn't 1000 keeps the session so it can resume.
+    $call[gw.Close;4000;reconnect]
+  $elseif[$get[op] == 9]
+    $-- Invalid session: d says whether it can be resumed. If not, start a new one after a short wait.
+    $if[!$get[d.d]]
+      $set[session;nil]
+      $set[seq;nil]
+    $endif
+    $call[gw.Close;4000;invalid session]
+  $endif
+$endfunction
+
+$function[identify]
+  $if[$countLogin == "no"]
+    $giveUp[The bot logged in $get[mostLogins] times in the last day, so it stopped before Discord resets its token. Look for what keeps making it reconnect, then start it again.]
+    $return[nil]
+  $endif
+  $send[2;$table[token;$get[token];intents;$get[intents];properties;$table[os;Najova;browser;Discord.naja;device;Discord.naja]]]
+$endfunction
+
+$-- The heartbeat: the first after a random part of the interval (as Discord asks), then every interval.
+$function[startBeat;seconds]
+  $stopBeat
+  $set[acked;yes]
+  $after[$mul[$random;$get[seconds]]]
+    $beatNow
+    $every[$get[seconds];link]
+      $beatNow
+    $endevery
+    $set[beat;$get[link]]
+  $endafter
+$endfunction
+
+$function[stopBeat]
+  $if[$get[beat] != nil]
+    $call[beat.Stop]
+    $set[beat;nil]
+  $endif
+$endfunction
+
+$-- One heartbeat. No acknowledgement since the last one: the connection is dead, so reconnect and resume.
+$function[beatNow]
+  $if[$get[gw] == nil || !$!gw.open]
+    $return[nil]
+  $endif
+  $if[$get[acked] == "no"]
+    $call[gw.Close;4000;no heartbeat acknowledgement]
+    $return[nil]
+  $endif
+  $set[acked;no]
+  $let[s;null]
+  $if[$get[seq] != nil]
+    $set[s;$get[seq]]
+  $endif
+  $call[gw.Send;$join[$list[{"op":1,"d":;$get[s];}]]]
+$endfunction
+
+$-- The socket closed. Codes that retrying can't fix stop the bot with what to do; the rest reconnect.
+$function[lost;code;reason]
+  $stopBeat
+  $if[$get[stopped] == "yes"]
+    $return[nil]
+  $endif
+  $if[$get[code] == 4004]
+    $giveUp[Discord refused the token. Copy the bot's token again from the Discord Developer Portal (Bot, Reset Token) and set it as DISCORD_TOKEN.]
+  $elseif[$get[code] == 4014]
+    $giveUp[Discord refused an intent this bot needs. In the Discord Developer Portal, open the bot's page and turn on the privileged intents it uses (Message Content for prefix commands, Server Members for join and leave).]
+  $elseif[$get[code] == 4013]
+    $giveUp[Discord says the intents number $get[intents] is not valid. This is a mistake in Discord.naja: please report it.]
+  $elseif[$get[code] == 4012 || $get[code] == 4010 || $get[code] == 4011]
+    $giveUp[Discord closed the connection with $get[code] ($get[reason]). The bot may be in too many servers for one connection; Discord.naja 0.1 supports up to 2,500.]
+  $else
+    $if[$get[code] == 4007 || $get[code] == 4009]
+      $set[session;nil]
+      $set[seq;nil]
+    $endif
+    $retryLater[$get[code] $get[reason]]
+  $endif
+$endfunction
+
+$-- Waits longer after each failed try (1, 2, 4 ... 32, then 60 seconds, with a little randomness), then opens again.
+$function[retryLater;why]
+  $set[tries;$sum[$get[tries];1]]
+  $let[wait;$mul[$item[$list[1;2;4;8;16;32;60];$min[$get[tries];7]];$sum[1;$mul[$random;0.25]]]]
+  $after[$get[wait]]
+    $if[$get[stopped] == "no"]
+      $open
+    $endif
+  $endafter
+$endfunction
+
+$function[giveUp;message]
+  $set[stopped;yes]
+  $stopBeat
+  $if[$get[gw] != nil && $!gw.open]
+    $call[gw.Close;1000;stopping]
+  $endif
+  $call[onStop;$get[message]]
+$endfunction
