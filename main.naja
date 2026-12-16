@@ -922,6 +922,38 @@ $function[timeout;userID;seconds;reason]
   $return[$act[time out;PATCH;/guilds/$serverID/members/$get[userID];$table[communication_disabled_until;$get[until]];$get[reason]]]
 $endfunction
 
+$-- ---- in a command's code: other messages ----------------------------------------------------------------------
+$-- Each gives true when Discord did it. In a prefix command or message event, leaving out the channel and message
+$-- means the message that used it.
+
+$function[messageAt;channelID;messageID]
+  $let[c;$context]
+  $if[$get[channelID] == nil || $get[channelID] == ""]
+    $set[channelID;$get[c.data.channel_id]]
+  $endif
+  $if[$get[messageID] == nil || $get[messageID] == ""]
+    $if[$get[c.kind] != "prefix" && $get[c.kind] != "event"]
+      $error[Say which message: a slash command has no message of its own, like \$deleteMessage\[\$channelID\;messageID\].]
+    $endif
+    $set[messageID;$get[c.data.id]]
+  $endif
+  $return[/channels/$get[channelID]/messages/$get[messageID]]
+$endfunction
+
+$function[deleteMessage;channelID;messageID]
+  $return[$act[delete the message;DELETE;$messageAt[$get[channelID];$get[messageID]];nil]]
+$endfunction
+
+$-- Changes the words of a message the bot sent: $editMessage[channelID;messageID;new words].
+$function[editMessage;channelID;messageID;words]
+  $return[$act[edit the message;PATCH;$messageAt[$get[channelID];$get[messageID]];$table[content;$get[words]]]]
+$endfunction
+
+$function[pin;channelID;messageID]
+  $let[at;$messageAt[$get[channelID];$get[messageID]]]
+  $return[$act[pin the message;PUT;$replace[$get[at];/messages/;/pins/];nil]]
+$endfunction
+
 $-- ---- bot variables ----------------------------------------------------------------------------------------------
 
 $-- The names and first values from config.NAIL (variables: with name: value lines), then what was saved last run.

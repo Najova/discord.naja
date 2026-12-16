@@ -91,6 +91,7 @@ wss.on("connection", (ws) => {
 		setTimeout(() => event("INTERACTION_CREATE", { id: "f2", token: "ftok2", type: 5, guild_id: "g1", channel_id: "c1", member: { user }, data: { custom_id: "report", components: [{ type: 1, components: [{ type: 4, custom_id: "what", value: "The bot was slow" }] }, { type: 1, components: [{ type: 4, custom_id: "where", value: "" }] }] } }), 4200);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "md1", token: "mdtok1", type: 2, guild_id: "g1", channel_id: "c1", member: { user }, data: { name: "mod", options: [{ name: "member", type: 6, value: "222" }] } }), 4300);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "md2", token: "mdtok2", type: 2, guild_id: "g1", channel_id: "c1", member: { user }, data: { name: "mod", options: [{ name: "member", type: 6, value: "666" }] } }), 4400);
+		setTimeout(() => event("MESSAGE_CREATE", { id: "m8", channel_id: "c1", guild_id: "g1", content: "?clean", author: user, member: {} }), 4500);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "i3", token: "itok3", type: 2, guild_id: "g1", channel_id: "c1", member: { user }, data: { name: "broken", options: [] } }), 1600);
 	});
 });
@@ -102,7 +103,7 @@ const mod = path.join(dir, "modules", "discord");
 fs.mkdirSync(mod, { recursive: true });
 for (const f of ["main.naja", "extension.nail", "core"]) fs.cpSync(path.join(ext, f), path.join(mod, f), { recursive: true });
 fs.writeFileSync(path.join(dir, "config.NAIL"), 'name: "testbot"\nmain: "main.naja"\nextensions:\n  discord: on\nvariables:\n  coins: 10\ndiscord:\n  prefix: "?"\n');
-fs.writeFileSync(path.join(dir, "main.naja"), "$botStart[$env[DISCORD_TOKEN];g1]\n$after[5.6]\n  $exit\n$endafter\n");
+fs.writeFileSync(path.join(dir, "main.naja"), "$botStart[$env[DISCORD_TOKEN];g1]\n$after[5.9]\n  $exit\n$endafter\n");
 fs.mkdirSync(path.join(dir, "commands"));
 fs.writeFileSync(path.join(dir, "commands", "give.naja"), `$slash[give;Give coins to a member]
 $option[member;user;Who gets them]
@@ -165,6 +166,11 @@ fs.mkdirSync(path.join(dir, "prefix"));
 fs.writeFileSync(path.join(dir, "prefix", "whois.naja"), `$prefix[whois]
 $say[Mentioned: $mention[1]]
 `);
+fs.writeFileSync(path.join(dir, "prefix", "clean.naja"), `$prefix[clean]
+$deleteMessage
+$editMessage[c1;b7;Edited.]
+$pin[c1;b7]
+`);
 fs.writeFileSync(path.join(dir, "prefix", "temp.naja"), `$prefix[temp]
 $say[gone soon]
 $deleteAfter[0.3]
@@ -225,7 +231,7 @@ const checks = [];
 const check = (name, ok, extra = "") => checks.push([name, !!ok, extra]);
 const put = find((c) => c.method === "PUT");
 check("logs in with the token and the intents its files need", identify && identify.token === "test-token" && (identify.intents & 513) === 513 && (identify.intents & 32768) === 32768 && (identify.intents & 2) === 2 && (identify.intents & 1024) === 1024, JSON.stringify(identify && identify.intents));
-check("says it is online", out.includes("TestBot is online with 12 slash and 5 prefix commands"));
+check("says it is online", out.includes("TestBot is online with 12 slash and 6 prefix commands"));
 check("puts the slash commands on the test server", put && put.path === "/applications/555/guilds/g1/commands" && put.body.length === 12, put && put.path);
 const give = put && put.body.find((c) => c.name === "give");
 check("/give has its two options with Discord's types", give && give.options.length === 2 && give.options[0].type === 6 && give.options[1].type === 4 && give.options[1].required === true);
@@ -294,6 +300,7 @@ const to = find((c) => c.method === "PATCH" && c.path === "/guilds/g1/members/22
 const md1 = find((c) => c.path === "/interactions/md1/mdtok1/callback"), md2 = find((c) => c.path === "/interactions/md2/mdtok2/callback");
 check("$kick, $giveRole and $timeout call Discord, with the reason for the audit log", kk && kk.reason === "Spamming" && gr && to && to.body.communication_disabled_until && Date.parse(to.body.communication_disabled_until) - Date.now() > 50000 && to.reason === "Calm%20down" && md1 && md1.body.data.content === "Done.", JSON.stringify([kk && kk.reason, to && to.body, to && to.reason, md1 && md1.body.data]));
 check("a refused kick gives false, so $onlyIf can answer", md2 && md2.body.data.content === "I could not kick them." && out.includes("could not kick (403)"), JSON.stringify(md2 && md2.body));
+check("$deleteMessage (the message that used it), $editMessage and $pin", find((c) => c.method === "DELETE" && c.path === "/channels/c1/messages/m8") && find((c) => c.method === "PATCH" && c.path === "/channels/c1/messages/b7" && c.body.content === "Edited.") && find((c) => c.method === "PUT" && c.path === "/channels/c1/pins/b7"));
 check("$cooldown lets the first use through and stops the second", w1 && w1.body.data.content === "Here are your daily coins." && w2 && /^Wait (59|60) more seconds before using this again\.$/.test(w2.body.data.content) && w2.body.data.flags === 64, JSON.stringify([w1 && w1.body.data.content, w2 && w2.body.data.content]));
 
 let failed = 0;
