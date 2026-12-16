@@ -25,7 +25,7 @@ const rest = http.createServer((req, res) => {
 	req.on("end", () => {
 		const call = { method: req.method, path: req.url, auth: req.headers.authorization, type: req.headers["content-type"], body: body ? JSON.parse(body) : null, at: Date.now() };
 		// the first answer to a prefix command is refused once: the bot must wait retry_after and send it again
-		if (!refusedOnce && req.url.includes("/messages")) {
+		if (!refusedOnce && req.method === "POST" && req.url.endsWith("/messages")) {
 			refusedOnce = true;
 			call.refused = true;
 			calls.push(call);
@@ -33,10 +33,11 @@ const rest = http.createServer((req, res) => {
 			return res.end(JSON.stringify({ message: "You are being rate limited.", retry_after: 0.4, global: false }));
 		}
 		calls.push(call);
-		if (req.method === "GET" && req.url === "/guilds/g1") {
-			res.writeHead(200, { "content-type": "application/json" });
-			return res.end(JSON.stringify({ id: "g1", owner_id: "999", roles: [{ id: "g1", permissions: "1024" }, { id: "r-admin", permissions: "8" }] }));
-		}
+		const json = (o) => (res.writeHead(200, { "content-type": "application/json" }), res.end(JSON.stringify(o)));
+		if (req.method === "GET" && req.url === "/guilds/g1") return json({ id: "g1", name: "Test Server", owner_id: "999", roles: [{ id: "g1", permissions: "1024" }, { id: "r-admin", permissions: "8" }] });
+		if (req.method === "GET" && req.url === "/channels/c1") return json({ id: "c1", name: "general" });
+		if (req.method === "POST" && req.url === "/users/@me/channels") return json({ id: "dm1" });
+		if (req.method === "POST" && /^\/channels\/[^/]+\/messages$/.test(req.url)) return json({ id: "sent" + calls.length, channel_id: req.url.split("/")[2] });
 		res.writeHead(req.method === "PUT" ? 200 : 204, { "content-type": "application/json", "x-ratelimit-bucket": "b-" + req.method, "x-ratelimit-remaining": "4", "x-ratelimit-reset-after": "1" });
 		res.end(req.method === "PUT" ? JSON.stringify(call.body) : "");
 	});
@@ -63,19 +64,27 @@ wss.on("connection", (ws) => {
 		setTimeout(() => event("INTERACTION_CREATE", { id: "x0", type: 2 }), 250);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "i1", token: "itok", type: 2, guild_id: "g1", channel_id: "c1", member: { nick: null, user }, data: { name: "give", options: [{ name: "member", type: 6, value: "222" }, { name: "amount", type: 4, value: 5 }] } }), 400);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "i2", token: "itok2", type: 2, guild_id: "g1", channel_id: "c1", member: { nick: "Sammy", user }, data: { name: "give", options: [{ name: "member", type: 6, value: "222" }, { name: "amount", type: 4, value: 0 }] } }), 700);
-		setTimeout(() => event("MESSAGE_CREATE", { id: "m1", channel_id: "c1", guild_id: "g1", content: "!p hello there", author: user, member: { nick: null } }), 1000);
+		setTimeout(() => event("MESSAGE_CREATE", { id: "m1", channel_id: "c1", guild_id: "g1", content: "?p hello there", author: user, member: { nick: null } }), 1000);
 		setTimeout(() => event("MESSAGE_CREATE", { id: "m2", channel_id: "c1", guild_id: "g1", content: "!ping", author: { id: "333", username: "otherbot", bot: true } }), 1300);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "i4", token: "itok4", type: 2, guild_id: "g1", channel_id: "c1", member: { user }, data: { name: "balance", options: [{ name: "member", type: 6, value: "222" }] } }), 1900);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "i5", token: "itok5", type: 2, guild_id: "g1", channel_id: "c1", member: { user }, data: { name: "typo", options: [] } }), 2100);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "b1", token: "btok", type: 3, guild_id: "g1", channel_id: "c1", member: { user }, data: { custom_id: "thanks", component_type: 2 } }), 2300);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "a1", token: "atok1", type: 2, guild_id: "g1", channel_id: "c1", member: { user, permissions: "1024" }, data: { name: "admin", options: [] } }), 2400);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "a2", token: "atok2", type: 2, guild_id: "g1", channel_id: "c1", member: { user, permissions: "2147483656" }, data: { name: "admin", options: [] } }), 2500);
-		setTimeout(() => event("MESSAGE_CREATE", { id: "m3", channel_id: "c1", guild_id: "g1", content: "!kick", author: user, member: { roles: ["r-admin"] } }), 2600);
-		setTimeout(() => event("MESSAGE_CREATE", { id: "m4", channel_id: "c1", guild_id: "g1", content: "!kick", author: { id: "444", username: "ann" }, member: { roles: [] } }), 2700);
+		setTimeout(() => event("MESSAGE_CREATE", { id: "m3", channel_id: "c1", guild_id: "g1", content: "?kick", author: user, member: { roles: ["r-admin"] } }), 2600);
+		setTimeout(() => event("MESSAGE_CREATE", { id: "m4", channel_id: "c1", guild_id: "g1", content: "?kick", author: { id: "444", username: "ann" }, member: { roles: [] } }), 2700);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "w1", token: "wtok1", type: 2, guild_id: "g1", channel_id: "c1", member: { user }, data: { name: "daily", options: [] } }), 2800);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "w2", token: "wtok2", type: 2, guild_id: "g1", channel_id: "c1", member: { user }, data: { name: "daily", options: [] } }), 2900);
 		setTimeout(() => event("GUILD_MEMBER_ADD", { guild_id: "g1", user: { id: "555", username: "newbie" }, roles: [] }), 3000);
 		setTimeout(() => event("MESSAGE_REACTION_ADD", { user_id: "111", channel_id: "c1", message_id: "m1", guild_id: "g1", member: { user }, emoji: { id: null, name: "👍" } }), 3100);
+		setTimeout(() => event("MESSAGE_CREATE", { id: "m5", channel_id: "c1", guild_id: "g1", content: "!p old prefix", author: user, member: {} }), 3200);
+		setTimeout(() => event("MESSAGE_CREATE", { id: "m6", channel_id: "c1", guild_id: "g1", content: "?whois <@222>", author: user, member: {}, mentions: [{ id: "222", username: "pat" }] }), 3300);
+		setTimeout(() => event("INTERACTION_CREATE", { id: "x1", token: "xtok1", type: 2, guild_id: "g1", channel_id: "c1", member: { user, permissions: "0" }, data: { name: "where", options: [] } }), 3400);
+		setTimeout(() => event("INTERACTION_CREATE", { id: "x2", token: "xtok2", type: 2, guild_id: "g1", channel_id: "c1", member: { user, permissions: "0" }, data: { name: "secret", options: [] } }), 3500);
+		setTimeout(() => event("MESSAGE_CREATE", { id: "m7", channel_id: "c1", guild_id: "g1", content: "?temp", author: user, member: {} }), 3600);
+		setTimeout(() => event("INTERACTION_CREATE", { id: "x3", token: "xtok3", type: 2, guild_id: "g1", channel_id: "c1", member: { user, permissions: "4" }, data: { name: "ban", options: [] } }), 3700);
+		setTimeout(() => event("INTERACTION_CREATE", { id: "x4", token: "xtok4", type: 2, guild_id: "g1", channel_id: "c1", member: { user, permissions: "2" }, data: { name: "ban", options: [] } }), 3800);
+		setTimeout(() => event("INTERACTION_CREATE", { id: "x5", token: "xtok5", type: 2, channel_id: "dmc", user, data: { name: "srv", options: [] } }), 3900);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "i3", token: "itok3", type: 2, guild_id: "g1", channel_id: "c1", member: { user }, data: { name: "broken", options: [] } }), 1600);
 	});
 });
@@ -86,8 +95,8 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dnaja-bot-"));
 const mod = path.join(dir, "modules", "discord");
 fs.mkdirSync(mod, { recursive: true });
 for (const f of ["main.naja", "extension.nail", "core"]) fs.cpSync(path.join(ext, f), path.join(mod, f), { recursive: true });
-fs.writeFileSync(path.join(dir, "config.NAIL"), 'name: "testbot"\nmain: "main.naja"\nextensions:\n  discord: on\nvariables:\n  coins: 10\n');
-fs.writeFileSync(path.join(dir, "main.naja"), "$botStart[$env[DISCORD_TOKEN];g1]\n$after[4.5]\n  $exit\n$endafter\n");
+fs.writeFileSync(path.join(dir, "config.NAIL"), 'name: "testbot"\nmain: "main.naja"\nextensions:\n  discord: on\nvariables:\n  coins: 10\ndiscord:\n  prefix: "?"\n');
+fs.writeFileSync(path.join(dir, "main.naja"), "$botStart[$env[DISCORD_TOKEN];g1]\n$after[5]\n  $exit\n$endafter\n");
 fs.mkdirSync(path.join(dir, "commands"));
 fs.writeFileSync(path.join(dir, "commands", "give.naja"), `$slash[give;Give coins to a member]
 $option[member;user;Who gets them]
@@ -137,6 +146,33 @@ fs.writeFileSync(path.join(dir, "commands", "ping.naja"), `$prefix[ping]
 $alias[p]
 $say[Pong! You said: $message]
 $say[First word: $word[1], $wordCount words.]
+$react[👍]
+`);
+fs.mkdirSync(path.join(dir, "prefix"));
+fs.writeFileSync(path.join(dir, "prefix", "whois.naja"), `$prefix[whois]
+$say[Mentioned: $mention[1]]
+`);
+fs.writeFileSync(path.join(dir, "prefix", "temp.naja"), `$prefix[temp]
+$say[gone soon]
+$deleteAfter[0.3]
+`);
+fs.writeFileSync(path.join(dir, "commands", "where.naja"), `$slash[where;Where am I]
+$embedAuthor[Najova Bot;https://najova.com/icon.png]
+$embedTitle[$serverName in #$channelName]
+$embedLink[https://najova.com]
+$embedTime
+`);
+fs.writeFileSync(path.join(dir, "commands", "secret.naja"), `$slash[secret;Sends a direct message]
+$dm
+$say[psst]
+`);
+fs.writeFileSync(path.join(dir, "commands", "ban.naja"), `$slash[ban;Ban someone]
+$onlyPerms[banMembers;No.]
+$say[You may ban.]
+`);
+fs.writeFileSync(path.join(dir, "commands", "srv.naja"), `$slash[srv;Servers only]
+$onlyServer
+$say[In a server.]
 `);
 fs.writeFileSync(path.join(dir, "commands", "broken.naja"), `$slash[broken;Always fails]
 $say[$item[$list[1];5] + 1]
@@ -159,8 +195,8 @@ const checks = [];
 const check = (name, ok, extra = "") => checks.push([name, !!ok, extra]);
 const put = find((c) => c.method === "PUT");
 check("logs in with the token and the intents its files need", identify && identify.token === "test-token" && (identify.intents & 513) === 513 && (identify.intents & 32768) === 32768 && (identify.intents & 2) === 2 && (identify.intents & 1024) === 1024, JSON.stringify(identify && identify.intents));
-check("says it is online", out.includes("TestBot is online with 6 slash and 3 prefix commands"));
-check("puts the slash commands on the test server", put && put.path === "/applications/555/guilds/g1/commands" && put.body.length === 6, put && put.path);
+check("says it is online", out.includes("TestBot is online with 10 slash and 5 prefix commands"));
+check("puts the slash commands on the test server", put && put.path === "/applications/555/guilds/g1/commands" && put.body.length === 10, put && put.path);
 const give = put && put.body.find((c) => c.name === "give");
 check("/give has its two options with Discord's types", give && give.options.length === 2 && give.options[0].type === 6 && give.options[1].type === 4 && give.options[1].required === true);
 check("sends the bot token on every call", calls.length > 0 && calls.every((c) => c.auth === "Bot test-token"));
@@ -200,6 +236,22 @@ check("a join event says its welcome where $sendTo points", wel && wel.body.cont
 const re = find((c) => c.path === "/channels/c1/messages" && c.body && /reacted/.test(c.body.content || ""));
 check("a reaction event answers in that channel with $emoji", re && re.body.content === "sam reacted with 👍" && !re.body.message_reference, JSON.stringify(re && re.body));
 check("a broken event from Discord is noted and the bot keeps going", out.includes("could not handle INTERACTION_CREATE") && !!wel);
+check("the prefix comes from config.NAIL (discord: prefix:), so the old ! is not answered", !find((c) => c.body && c.body.message_reference && c.body.message_reference.message_id === "m5"));
+const rx = find((c) => c.method === "PUT" && c.path.includes("/reactions/"));
+check("$react sends the emoji written for a web address", rx && rx.path === "/channels/c1/messages/m1/reactions/%F0%9F%91%8D/@me", rx && rx.path);
+const who = find((c) => c.body && c.body.message_reference && c.body.message_reference.message_id === "m6");
+check("$mention[1] is the first person mentioned", who && who.body.content === "Mentioned: 222", JSON.stringify(who && who.body));
+const wh = find((c) => c.path === "/interactions/x1/xtok1/callback"), we = wh && wh.body.data.embeds && wh.body.data.embeds[0];
+check("$serverName, $channelName and the embed's author, link and time", we && we.title === "Test Server in #general" && we.author.name === "Najova Bot" && we.author.icon_url === "https://najova.com/icon.png" && we.url === "https://najova.com" && /^\d{4}-\d\d-\d\dT.*Z$/.test(we.timestamp), JSON.stringify(we));
+const dmo = find((c) => c.path === "/users/@me/channels"), dms = find((c) => c.path === "/channels/dm1/messages"), dma = find((c) => c.path === "/interactions/x2/xtok2/callback");
+check("$dm sends the answer as a direct message, and the slash command says Sent.", dmo && dmo.body.recipient_id === "111" && dms && dms.body.content === "psst" && dma && dma.body.data.content === "Sent." && dma.body.data.flags === 64, JSON.stringify([dmo && dmo.body, dms && dms.body, dma && dma.body]));
+const tmp = find((c) => c.body && c.body.message_reference && c.body.message_reference.message_id === "m7");
+const del = tmp && calls.find((c) => c.method === "DELETE");
+check("$deleteAfter deletes the answer it sent", del && /^\/channels\/c1\/messages\/sent\d+$/.test(del.path) && del.at - tmp.at >= 250, del && del.path);
+const b3 = find((c) => c.path === "/interactions/x3/xtok3/callback"), b4 = find((c) => c.path === "/interactions/x4/xtok4/callback");
+check("$onlyPerms lets Ban Members through and stops Kick Members", b3 && b3.body.data.content === "You may ban." && b4 && b4.body.data.content === "No." && b4.body.data.flags === 64, JSON.stringify([b3 && b3.body.data.content, b4 && b4.body.data.content]));
+const sv = find((c) => c.path === "/interactions/x5/xtok5/callback");
+check("$onlyServer stops a command in direct messages", sv && sv.body.data.content === "This command works in servers only.", JSON.stringify(sv && sv.body));
 check("$cooldown lets the first use through and stops the second", w1 && w1.body.data.content === "Here are your daily coins." && w2 && /^Wait (59|60) more seconds before using this again\.$/.test(w2.body.data.content) && w2.body.data.flags === 64, JSON.stringify([w1 && w1.body.data.content, w2 && w2.body.data.content]));
 
 let failed = 0;

@@ -11,7 +11,7 @@ $--
 $-- What a command says is sent when its file ends. Each file in the project's commands/ folder is loaded by $botStart.
 $use[core/gateway;gateway]
 $use[core/rest;rest]
-$private[commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp;vars;defaults;varsFile;loadVars;saveVars;defaultOf;whoseVar;buttons;cooldowns;guilds;isAdmin;styleOf;events;eventOf;runEvents;handle]
+$private[commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp;vars;defaults;varsFile;loadVars;saveVars;defaultOf;whoseVar;buttons;cooldowns;guilds;isAdmin;styleOf;events;eventOf;runEvents;handle;permsOf;permBit;channels;guildOf;dmChannel]
 
 $-- name -> the command: name, about, options (slash) and its body
 $let[commands;$table[]]
@@ -22,6 +22,7 @@ $let[events;$table[]]
 $-- "command:user" -> when it can be used again ($now seconds); guilds: server ID -> its roles and owner, for prefix commands
 $let[cooldowns;$table[]]
 $let[guilds;$table[]]
+$let[channels;$table[]]
 $let[appID;nil]
 $let[botUser;nil]
 $let[testServer;nil]
@@ -283,7 +284,7 @@ $function[contextOf;kind;data]
       $set[i;$get[i] + 1]
     $endwhile
   $endif
-  $return[$table[kind;$get[kind];data;$get[data];user;$get[user];member;$get[member];options;$get[options];words;$get[words];message;$get[rest];lines;$list[];embeds;$list[];buttons;$list[];hidden;false;stopped;false;target;nil]]
+  $return[$table[kind;$get[kind];data;$get[data];user;$get[user];member;$get[member];options;$get[options];words;$get[words];message;$get[rest];lines;$list[];embeds;$list[];buttons;$list[];hidden;false;stopped;false;target;nil;dm;nil;deleteAfter;nil]]
 $endfunction
 
 $-- Runs a command's code, then sends what it said. A mistake in the code is printed, and the person gets a short
@@ -335,6 +336,12 @@ $function[reply;ctx]
       $set[a.content;Done.]
       $set[ctx.hidden;true]
     $endif
+    $if[$get[ctx.dm] != nil && $get[said]]
+      $let[to;$dmChannel[$get[ctx.dm]]]
+      $if[$get[to] != nil]
+        $set[ctx.target;$get[to]]
+      $endif
+    $endif
     $if[$get[ctx.target] != nil && $get[said]]
       $let[sent;$rest.request[POST;/channels/$get[ctx.target]/messages;$get[a]]]
       $set[a;$table[content;Sent.]]
@@ -347,6 +354,13 @@ $function[reply;ctx]
       $set[a.flags;64]
     $endif
     $set[got;$rest.request[POST;/interactions/$get[ctx.data.id]/$get[ctx.data.token]/callback;$table[type;4;data;$get[a]]]]
+  $elseif[$get[said] && $get[ctx.dm] != nil]
+    $let[to;$dmChannel[$get[ctx.dm]]]
+    $if[$get[to] == nil]
+      $print[Discord.naja could not open a direct message with $get[ctx.dm] (they may not share a server with the bot, or have direct messages off).]
+      $return
+    $endif
+    $set[got;$rest.request[POST;/channels/$get[to]/messages;$get[a]]]
   $elseif[$get[said] && $get[ctx.target] != nil]
     $set[got;$rest.request[POST;/channels/$get[ctx.target]/messages;$get[a]]]
   $elseif[$get[said] && $get[ctx.kind] == "event"]
@@ -363,6 +377,18 @@ $function[reply;ctx]
   $endif
   $if[$get[got.ok] != true]
     $print[Discord.naja could not answer the $get[ctx.kind] command ($get[got.status]): $toJson[$get[got.data]]]
+    $return
+  $endif
+  $-- $deleteAfter: the answer goes away after a while
+  $if[$get[ctx.deleteAfter] != nil]
+    $let[after;$get[ctx.deleteAfter]]
+    $let[path;/channels/$get[got.data.channel_id]/messages/$get[got.data.id]]
+    $if[$get[ctx.kind] == "slash" || $get[ctx.kind] == "button"]
+      $set[path;/webhooks/$get[appID]/$get[ctx.data.token]/messages/@original]
+    $endif
+    $after[$get[after]]
+      $rest.request[DELETE;$get[path];nil]
+    $endafter
   $endif
 $endfunction
 
@@ -484,6 +510,117 @@ $function[emoji]
   $return[$get[c.data.emoji.name]]
 $endfunction
 
+$-- Sends the answer as a direct message: to the person using the command, or the user ID given.
+$function[dm;userID]
+  $let[c;$context]
+  $if[$get[userID] == nil || $get[userID] == ""]
+    $set[userID;$authorID]
+  $endif
+  $set[c.dm;$get[userID]]
+$endfunction
+
+$-- The channel for direct messages with a user (Discord makes it the first time).
+$function[dmChannel;userID]
+  $let[got;$rest.request[POST;/users/@me/channels;$table[recipient_id;$get[userID]]]]
+  $if[$get[got.ok] != true]
+    $return[nil]
+  $endif
+  $return[$get[got.data.id]]
+$endfunction
+
+$-- The answer is deleted after so many seconds.
+$function[deleteAfter;seconds]
+  $let[c;$context]
+  $set[c.deleteAfter;$get[seconds]]
+$endfunction
+
+$-- Reacts to the message that used a prefix command (or the message in a message event) with an emoji.
+$function[react;emoji]
+  $let[c;$context]
+  $if[$get[c.kind] != "prefix" && $get[c.kind] != "event"]
+    $error[\$react reacts to a message: it works in prefix commands and message events.]
+  $endif
+  $let[got;$rest.request[PUT;/channels/$get[c.data.channel_id]/messages/$get[c.data.id]/reactions/$urlEncode[$get[emoji]]/@me;nil]]
+  $if[$get[got.ok] != true]
+    $print[Discord.naja could not react with $get[emoji] ($get[got.status]).]
+  $endif
+$endfunction
+
+$-- In a prefix command: the ID of the nth person mentioned (<@...> in the message), or nil.
+$function[mention;n]
+  $let[c;$context]
+  $if[$get[n] == nil || $get[n] == ""]
+    $set[n;1]
+  $endif
+  $if[$get[c.data.mentions] == nil]
+    $return[nil]
+  $endif
+  $let[m;$item[$get[c.data.mentions];$get[n]]]
+  $if[$get[m] == nil]
+    $return[nil]
+  $endif
+  $return[$get[m.id]]
+$endfunction
+
+$-- The server (its name, owner and roles), asked from Discord once every five minutes.
+$function[guildOf;id]
+  $let[g;$item[$get[guilds];$get[id]]]
+  $if[$get[g] == nil || $now - $get[g.at] > 300]
+    $let[got;$rest.request[GET;/guilds/$get[id];nil]]
+    $if[$get[got.ok] != true]
+      $return[nil]
+    $endif
+    $set[g;$table[at;$now;name;$get[got.data.name];owner;$get[got.data.owner_id];roles;$table[]]]
+    $each[r;$get[got.data.roles]]
+      $insert[$get[g.roles];$get[r.id];$number[$get[r.permissions]]]
+    $endeach
+    $insert[$get[guilds];$get[id];$get[g]]
+  $endif
+  $return[$get[g]]
+$endfunction
+
+$function[serverName]
+  $let[g;$guildOf[$serverID]]
+  $if[$get[g] == nil]
+    $return[nil]
+  $endif
+  $return[$get[g.name]]
+$endfunction
+
+$function[channelName]
+  $let[id;$channelID]
+  $let[name;$item[$get[channels];$get[id]]]
+  $if[$get[name] == nil]
+    $let[got;$rest.request[GET;/channels/$get[id];nil]]
+    $if[$get[got.ok] != true]
+      $return[nil]
+    $endif
+    $set[name;$get[got.data.name]]
+    $insert[$get[channels];$get[id];$get[name]]
+  $endif
+  $return[$get[name]]
+$endfunction
+
+$function[embedAuthor;name;icon]
+  $let[e;$embedNow]
+  $set[e.author;$table[name;$get[name]]]
+  $if[$get[icon] != nil && $get[icon] != ""]
+    $set[e.author.icon_url;$get[icon]]
+  $endif
+$endfunction
+
+$-- The embed shows the time it was sent.
+$function[embedTime]
+  $let[e;$embedNow]
+  $set[e.timestamp;$isoDate[;UTC]]
+$endfunction
+
+$-- The embed's title opens this web page.
+$function[embedLink;url]
+  $let[e;$embedNow]
+  $set[e.url;$get[url]]
+$endfunction
+
 $-- Only the person who used the slash command sees the answer.
 $function[hidden]
   $let[c;$context]
@@ -601,6 +738,12 @@ $function[loadVars]
     $let[config;$fromNail[$readFile[config.NAIL]]]
     $if[$get[config.variables] != nil]
       $set[defaults;$get[config.variables]]
+    $endif
+    $-- discord: prefix: "?" changes the prefix (! when there is none)
+    $if[$get[config.discord] != nil]
+      $if[$get[config.discord.prefix] != nil && $get[config.discord.prefix] != ""]
+        $set[prefix;$get[config.discord.prefix]]
+      $endif
     $endif
   $catch[why]
   $endtry
@@ -735,45 +878,67 @@ $function[cooldown;seconds;why]
   $insert[$get[cooldowns];$get[key];$now + $get[seconds]]
 $endfunction
 
-$-- Whether the person using the command has Administrator (or owns the server).
-$function[isAdmin]
+$-- The permissions of the person using the command, as a number (every permission for the server's owner).
+$function[permsOf]
   $let[c;$context]
-  $let[perms;$get[c.member.permissions]]
-  $if[$get[perms] == nil && $get[c.data.guild_id] != nil]
-    $-- a prefix message carries the member's roles but not their permissions: add up the roles' permissions
-    $let[g;$item[$get[guilds];$get[c.data.guild_id]]]
-    $if[$get[g] == nil || $now - $get[g.at] > 300]
-      $let[got;$rest.request[GET;/guilds/$get[c.data.guild_id];nil]]
-      $if[$get[got.ok] != true]
-        $return[false]
-      $endif
-      $set[g;$table[at;$now;owner;$get[got.data.owner_id];roles;$table[]]]
-      $each[r;$get[got.data.roles]]
-        $insert[$get[g.roles];$get[r.id];$number[$get[r.permissions]]]
-      $endeach
-      $insert[$get[guilds];$get[c.data.guild_id];$get[g]]
+  $if[$get[c.member] != nil]
+    $if[$get[c.member.permissions] != nil]
+      $return[$number[$get[c.member.permissions]]]
     $endif
-    $if[$get[g.owner] == $get[c.user.id]]
-      $return[true]
-    $endif
-    $let[mine;$list[$get[c.data.guild_id]]]
+  $endif
+  $if[$get[c.data.guild_id] == nil]
+    $return[0]
+  $endif
+  $-- a prefix message carries the member's roles but not their permissions: add up the roles' permissions
+  $let[g;$guildOf[$get[c.data.guild_id]]]
+  $if[$get[g] == nil]
+    $return[0]
+  $endif
+  $if[$get[g.owner] == $get[c.user.id]]
+    $return[8]
+  $endif
+  $let[mine;$list[$get[c.data.guild_id]]]
+  $if[$get[c.member] != nil]
     $if[$get[c.member.roles] != nil]
       $each[r;$get[c.member.roles]]
         $push[$get[mine];$get[r]]
       $endeach
     $endif
-    $each[r;$get[mine]]
-      $let[p;$item[$get[g.roles];$get[r]]]
-      $if[$get[p] != nil && $floor[$get[p] / 8] % 2 == 1]
-        $return[true]
-      $endif
-    $endeach
-    $return[false]
   $endif
-  $if[$get[perms] == nil]
-    $return[false]
+  $let[total;0]
+  $let[seen;$table[]]
+  $each[r;$get[mine]]
+    $let[p;$item[$get[g.roles];$get[r]]]
+    $if[$get[p] != nil]
+      $-- add each bit once (an OR of the roles' permissions)
+      $let[bit;1]
+      $let[left;$get[p]]
+      $while[$get[left] > 0]
+        $if[$get[left] % 2 == 1 && $contains[$get[seen];$text[$get[bit]]] == false]
+          $insert[$get[seen];$text[$get[bit]];true]
+          $set[total;$get[total] + $get[bit]]
+        $endif
+        $set[left;$floor[$get[left] / 2]]
+        $set[bit;$get[bit] * 2]
+      $endwhile
+    $endif
+  $endeach
+  $return[$get[total]]
+$endfunction
+
+$-- A permission's bit, by the name a bot maker writes.
+$function[permBit;name]
+  $let[bits;$table[administrator;8;kickmembers;2;banmembers;4;managechannels;16;manageserver;32;addreactions;64;viewauditlog;128;sendmessages;2048;managemessages;8192;embedlinks;16384;attachfiles;32768;mentioneveryone;131072;managenicknames;134217728;manageroles;268435456;managewebhooks;536870912;manageemojis;1073741824;moderatemembers;1099511627776]]
+  $let[b;$item[$get[bits];$lower[$replace[$get[name]; ;]]]]
+  $if[$get[b] == nil]
+    $error[There is no permission called $get[name]: use administrator, kickMembers, banMembers, manageChannels, manageServer, manageMessages, manageRoles, moderateMembers or another from Discord's list.]
   $endif
-  $return[$floor[$number[$get[perms]] / 8] % 2 == 1]
+  $return[$get[b]]
+$endfunction
+
+$-- Whether the person using the command has Administrator (or owns the server).
+$function[isAdmin]
+  $return[$floor[$permsOf / 8] % 2 == 1]
 $endfunction
 
 $-- Goes on only for server admins; anyone else gets the message (only to them).
@@ -782,6 +947,61 @@ $function[onlyAdmin;why]
     $set[why;Only server admins can use this.]
   $endif
   $onlyIf[$isAdmin;$get[why]]
+$endfunction
+
+$-- Goes on only when the person has every permission named (Administrator counts as all of them):
+$-- $onlyPerms[kickMembers;banMembers;You can't do that.] (the last value is the message).
+$function[onlyPerms;a;b;c;d;e]
+  $let[all;$list[]]
+  $each[v;$list[$get[a];$get[b];$get[c];$get[d];$get[e]]]
+    $if[$get[v] != nil && $get[v] != ""]
+      $push[$get[all];$get[v]]
+    $endif
+  $endeach
+  $if[$count[$get[all]] < 2]
+    $error[\$onlyPerms needs at least one permission and then the message, like \$onlyPerms\[kickMembers\;You can't kick members.\]]
+  $endif
+  $let[why;$item[$get[all];-1]]
+  $let[have;$permsOf]
+  $if[$floor[$get[have] / 8] % 2 == 1]
+    $return
+  $endif
+  $let[i;1]
+  $while[$get[i] < $count[$get[all]]]
+    $let[bit;$permBit[$item[$get[all];$get[i]]]]
+    $onlyIf[$floor[$get[have] / $get[bit]] % 2 == 1;$get[why]]
+    $set[i;$get[i] + 1]
+  $endwhile
+$endfunction
+
+$-- Goes on only in that channel.
+$function[onlyIn;channelID;why]
+  $if[$get[why] == nil || $get[why] == ""]
+    $set[why;This command works in <#$get[channelID]> only.]
+  $endif
+  $onlyIf[$channelID == $get[channelID];$get[why]]
+$endfunction
+
+$-- Goes on only in a server, not in direct messages.
+$function[onlyServer;why]
+  $if[$get[why] == nil || $get[why] == ""]
+    $set[why;This command works in servers only.]
+  $endif
+  $onlyIf[$serverID != nil;$get[why]]
+$endfunction
+
+$-- Like $cooldown, but for the whole server: once anyone uses it, everyone waits.
+$function[serverCooldown;seconds;why]
+  $let[key;$commandName:server:$serverID]
+  $let[until;$item[$get[cooldowns];$get[key]]]
+  $if[$get[until] != nil && $get[until] > $now]
+    $let[left;$ceil[$get[until] - $now]]
+    $if[$get[why] == nil || $get[why] == ""]
+      $set[why;This command can be used again in $get[left] seconds.]
+    $endif
+    $onlyIf[false;$get[why]]
+  $endif
+  $insert[$get[cooldowns];$get[key];$now + $get[seconds]]
 $endfunction
 
 $-- Ends the command here; what it said so far is sent.
