@@ -11,11 +11,15 @@ $--
 $-- What a command says is sent when its file ends. Each file in the project's commands/ folder is loaded by $botStart.
 $use[core/gateway;gateway]
 $use[core/rest;rest]
-$private[commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp;vars;defaults;varsFile;loadVars;saveVars;defaultOf;whoseVar]
+$private[commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp;vars;defaults;varsFile;loadVars;saveVars;defaultOf;whoseVar;buttons;cooldowns;guilds;isAdmin;styleOf]
 
 $-- name -> the command: name, about, options (slash) and its body
 $let[commands;$table[]]
 $let[prefixes;$table[]]
+$let[buttons;$table[]]
+$-- "command:user" -> when it can be used again ($now seconds); guilds: server ID -> its roles and owner, for prefix commands
+$let[cooldowns;$table[]]
+$let[guilds;$table[]]
 $let[appID;nil]
 $let[botUser;nil]
 $let[testServer;nil]
@@ -82,6 +86,12 @@ $function[block_prefix;args;heads;body]
       $insert[$get[prefixes];$lower[$item[$get[h];2]];$get[cmd]]
     $endif
   $endeach
+$endfunction
+
+$-- $buttonPress[id], then its code: runs when someone presses a button made with $addButton[label;id].
+$function[block_buttonPress;args;heads;body]
+  $let[id;$item[$!args;1]]
+  $insert[$get[buttons];$get[id];$table[kind;button;name;$get[id];body;$get[body]]]
 $endfunction
 
 $-- ---- starting the bot -----------------------------------------------------------------------------------------
@@ -168,6 +178,11 @@ $function[heard;name;data]
     $if[$get[cmd] != nil]
       $runCommand[$get[cmd];$contextOf[slash;$get[data]]]
     $endif
+  $elseif[$get[name] == "INTERACTION_CREATE" && $get[data.type] == 3]
+    $let[cmd;$item[$get[buttons];$get[data.data.custom_id]]]
+    $if[$get[cmd] != nil]
+      $runCommand[$get[cmd];$contextOf[button;$get[data]]]
+    $endif
   $elseif[$get[name] == "MESSAGE_CREATE" && $count[$get[prefixes]] > 0]
     $let[text;$get[data.content]]
     $if[$get[text] != nil && $get[data.author.bot] != true && $startsWith[$get[text];$get[prefix]]]
@@ -184,7 +199,7 @@ $-- What a command's code reads ($username, $option[...] ...) and what it builds
 $function[contextOf;kind;data]
   $let[user;$get[data.author]]
   $let[member;$get[data.member]]
-  $if[$get[kind] == "slash"]
+  $if[$get[kind] == "slash" || $get[kind] == "button"]
     $set[user;$get[data.user]]
     $if[$get[member] != nil]
       $set[user;$get[member.user]]
@@ -206,7 +221,7 @@ $function[contextOf;kind;data]
       $set[i;$get[i] + 1]
     $endwhile
   $endif
-  $return[$table[kind;$get[kind];data;$get[data];user;$get[user];member;$get[member];options;$get[options];words;$get[words];message;$get[rest];lines;$list[];embeds;$list[];hidden;false;stopped;false]]
+  $return[$table[kind;$get[kind];data;$get[data];user;$get[user];member;$get[member];options;$get[options];words;$get[words];message;$get[rest];lines;$list[];embeds;$list[];buttons;$list[];hidden;false;stopped;false]]
 $endfunction
 
 $-- Runs a command's code, then sends what it said. A mistake in the code is printed, and the person gets a short
@@ -234,15 +249,26 @@ $function[answerOf;ctx]
   $if[$count[$get[ctx.embeds]] > 0]
     $set[a.embeds;$get[ctx.embeds]]
   $endif
+  $-- buttons, five to a row
+  $if[$count[$get[ctx.buttons]] > 0]
+    $let[rows;$list[]]
+    $each[b;$get[ctx.buttons]]
+      $if[$count[$get[rows]] == 0 || $count[$item[$item[$get[rows];-1];components]] == 5]
+        $push[$get[rows];$table[type;1;components;$list[]]]
+      $endif
+      $push[$item[$item[$get[rows];-1];components];$get[b]]
+    $endeach
+    $set[a.components;$get[rows]]
+  $endif
   $return[$get[a]]
 $endfunction
 
 $function[reply;ctx]
   $let[a;$answerOf[$get[ctx]]]
-  $let[said;$count[$get[ctx.lines]] + $count[$get[ctx.embeds]] > 0]
+  $let[said;$count[$get[ctx.lines]] + $count[$get[ctx.embeds]] + $count[$get[ctx.buttons]] > 0]
   $let[got;nil]
-  $if[$get[ctx.kind] == "slash"]
-    $-- a slash command always gets its answer (within 3 seconds), or Discord says the bot did not respond
+  $if[$get[ctx.kind] == "slash" || $get[ctx.kind] == "button"]
+    $-- a slash command or button press always gets its answer (within 3 seconds), or Discord says the bot did not respond
     $if[$get[said] == false]
       $set[a.content;Done.]
       $set[ctx.hidden;true]
@@ -318,6 +344,9 @@ $function[commandName]
   $let[c;$context]
   $if[$get[c.kind] == "slash"]
     $return[$get[c.data.data.name]]
+  $endif
+  $if[$get[c.kind] == "button"]
+    $return[$get[c.data.data.custom_id]]
   $endif
   $return[$lower[$item[$get[c.words];1]]]
 $endfunction
@@ -445,6 +474,35 @@ $function[embedColour;hex]
   $set[e.color;$colourOf[$get[hex]]]
 $endfunction
 
+$-- Discord's button colours by name.
+$function[styleOf;word]
+  $let[styles;$table[blue;1;primary;1;grey;2;gray;2;secondary;2;green;3;success;3;red;4;danger;4]]
+  $if[$get[word] == nil || $get[word] == ""]
+    $return[1]
+  $endif
+  $let[n;$item[$get[styles];$lower[$get[word]]]]
+  $if[$get[n] == nil]
+    $error[$addButton colours are blue, grey, green or red, not $get[word].]
+  $endif
+  $return[$get[n]]
+$endfunction
+
+$-- A button under the answer: $addButton[label;id] or $addButton[label;id;colour]. A file starting with
+$-- $buttonPress[id] runs when it is pressed.
+$function[addButton;label;id;colour]
+  $let[c;$context]
+  $if[$count[$get[c.buttons]] == 25]
+    $error[An answer can have 25 buttons at most.]
+  $endif
+  $push[$get[c.buttons];$table[type;2;label;$get[label];custom_id;$get[id];style;$styleOf[$get[colour]]]]
+$endfunction
+
+$-- A button that opens a web page.
+$function[addLinkButton;label;url]
+  $let[c;$context]
+  $push[$get[c.buttons];$table[type;2;label;$get[label];url;$get[url];style;5]]
+$endfunction
+
 $-- ---- bot variables ----------------------------------------------------------------------------------------------
 
 $-- The names and first values from config.NAIL (variables: with name: value lines), then what was saved last run.
@@ -570,6 +628,70 @@ $function[onlyIf;check;why]
     $set[c.hidden;true]
     $error[stopped by onlyIf]
   $endif
+$endfunction
+
+$-- Each person can use this command once every so many seconds; sooner, they get the message (only to them).
+$function[cooldown;seconds;why]
+  $let[c;$context]
+  $let[key;$commandName:$authorID]
+  $let[until;$item[$get[cooldowns];$get[key]]]
+  $if[$get[until] != nil && $get[until] > $now]
+    $let[left;$ceil[$get[until] - $now]]
+    $if[$get[why] == nil || $get[why] == ""]
+      $set[why;Wait $get[left] more seconds before using this again.]
+    $endif
+    $onlyIf[false;$get[why]]
+  $endif
+  $insert[$get[cooldowns];$get[key];$now + $get[seconds]]
+$endfunction
+
+$-- Whether the person using the command has Administrator (or owns the server).
+$function[isAdmin]
+  $let[c;$context]
+  $let[perms;$get[c.member.permissions]]
+  $if[$get[perms] == nil && $get[c.data.guild_id] != nil]
+    $-- a prefix message carries the member's roles but not their permissions: add up the roles' permissions
+    $let[g;$item[$get[guilds];$get[c.data.guild_id]]]
+    $if[$get[g] == nil || $now - $get[g.at] > 300]
+      $let[got;$rest.request[GET;/guilds/$get[c.data.guild_id];nil]]
+      $if[$get[got.ok] != true]
+        $return[false]
+      $endif
+      $set[g;$table[at;$now;owner;$get[got.data.owner_id];roles;$table[]]]
+      $each[r;$get[got.data.roles]]
+        $insert[$get[g.roles];$get[r.id];$number[$get[r.permissions]]]
+      $endeach
+      $insert[$get[guilds];$get[c.data.guild_id];$get[g]]
+    $endif
+    $if[$get[g.owner] == $get[c.user.id]]
+      $return[true]
+    $endif
+    $let[mine;$list[$get[c.data.guild_id]]]
+    $if[$get[c.member.roles] != nil]
+      $each[r;$get[c.member.roles]]
+        $push[$get[mine];$get[r]]
+      $endeach
+    $endif
+    $each[r;$get[mine]]
+      $let[p;$item[$get[g.roles];$get[r]]]
+      $if[$get[p] != nil && $floor[$get[p] / 8] % 2 == 1]
+        $return[true]
+      $endif
+    $endeach
+    $return[false]
+  $endif
+  $if[$get[perms] == nil]
+    $return[false]
+  $endif
+  $return[$floor[$number[$get[perms]] / 8] % 2 == 1]
+$endfunction
+
+$-- Goes on only for server admins; anyone else gets the message (only to them).
+$function[onlyAdmin;why]
+  $if[$get[why] == nil || $get[why] == ""]
+    $set[why;Only server admins can use this.]
+  $endif
+  $onlyIf[$isAdmin;$get[why]]
 $endfunction
 
 $-- Ends the command here; what it said so far is sent.

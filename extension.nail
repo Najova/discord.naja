@@ -11,3 +11,4 @@ needs:
 blocks:
   slash: "option choice"
   prefix: "alias"
+  buttonPress: ""
