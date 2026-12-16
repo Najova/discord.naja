@@ -60,6 +60,8 @@ wss.on("connection", (ws) => {
 		setTimeout(() => event("INTERACTION_CREATE", { id: "i2", token: "itok2", type: 2, guild_id: "g1", channel_id: "c1", member: { nick: "Sammy", user }, data: { name: "give", options: [{ name: "member", type: 6, value: "222" }, { name: "amount", type: 4, value: 0 }] } }), 700);
 		setTimeout(() => event("MESSAGE_CREATE", { id: "m1", channel_id: "c1", guild_id: "g1", content: "!p hello there", author: user, member: { nick: null } }), 1000);
 		setTimeout(() => event("MESSAGE_CREATE", { id: "m2", channel_id: "c1", guild_id: "g1", content: "!ping", author: { id: "333", username: "otherbot", bot: true } }), 1300);
+		setTimeout(() => event("INTERACTION_CREATE", { id: "i4", token: "itok4", type: 2, guild_id: "g1", channel_id: "c1", member: { user }, data: { name: "balance", options: [{ name: "member", type: 6, value: "222" }] } }), 1900);
+		setTimeout(() => event("INTERACTION_CREATE", { id: "i5", token: "itok5", type: 2, guild_id: "g1", channel_id: "c1", member: { user }, data: { name: "typo", options: [] } }), 2100);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "i3", token: "itok3", type: 2, guild_id: "g1", channel_id: "c1", member: { user }, data: { name: "broken", options: [] } }), 1600);
 	});
 });
@@ -70,8 +72,8 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dnaja-bot-"));
 const mod = path.join(dir, "modules", "discord");
 fs.mkdirSync(mod, { recursive: true });
 for (const f of ["main.naja", "extension.nail", "core"]) fs.cpSync(path.join(ext, f), path.join(mod, f), { recursive: true });
-fs.writeFileSync(path.join(dir, "config.NAIL"), 'name: "testbot"\nmain: "main.naja"\nextensions:\n  discord: on\n');
-fs.writeFileSync(path.join(dir, "main.naja"), "$botStart[$env[DISCORD_TOKEN];g1]\n$after[2.8]\n  $exit\n$endafter\n");
+fs.writeFileSync(path.join(dir, "config.NAIL"), 'name: "testbot"\nmain: "main.naja"\nextensions:\n  discord: on\nvariables:\n  coins: 10\n');
+fs.writeFileSync(path.join(dir, "main.naja"), "$botStart[$env[DISCORD_TOKEN];g1]\n$after[3.2]\n  $exit\n$endafter\n");
 fs.mkdirSync(path.join(dir, "commands"));
 fs.writeFileSync(path.join(dir, "commands", "give.naja"), `$slash[give;Give coins to a member]
 $option[member;user;Who gets them]
@@ -81,6 +83,15 @@ $embedTitle[Coins sent]
 $embedText[<@$option[member]> got $option[amount] coins from $displayName.]
 $embedColour[#5a3fd4]
 $embedField[Given by;$username;inline]
+$setUserVar[coins;$getUserVar[coins;$option[member]] + $option[amount];$option[member]]
+`);
+fs.mkdirSync(path.join(dir, "slash"));
+fs.writeFileSync(path.join(dir, "slash", "balance.naja"), `$slash[balance;How many coins someone has]
+$option[member;user;Whose coins]
+$say[<@$option[member]> has $getUserVar[coins;$option[member]] coins. You have $getUserVar[coins].]
+`);
+fs.writeFileSync(path.join(dir, "slash", "typo.naja"), `$slash[typo;Uses a variable that does not exist]
+$say[$getUserVar[coinz]]
 `);
 fs.writeFileSync(path.join(dir, "commands", "ping.naja"), `$prefix[ping]
 $alias[p]
@@ -108,8 +119,8 @@ const checks = [];
 const check = (name, ok, extra = "") => checks.push([name, !!ok, extra]);
 const put = find((c) => c.method === "PUT");
 check("logs in with the token and server + message intents", identify && identify.token === "test-token" && (identify.intents & 513) === 513 && (identify.intents & 32768) === 32768, JSON.stringify(identify && identify.intents));
-check("says it is online", out.includes("TestBot is online with 2 slash and 2 prefix commands"));
-check("puts the slash commands on the test server", put && put.path === "/applications/555/guilds/g1/commands" && put.body.length === 2, put && put.path);
+check("says it is online", out.includes("TestBot is online with 4 slash and 2 prefix commands"));
+check("puts the slash commands on the test server", put && put.path === "/applications/555/guilds/g1/commands" && put.body.length === 4, put && put.path);
 const give = put && put.body.find((c) => c.name === "give");
 check("/give has its two options with Discord's types", give && give.options.length === 2 && give.options[0].type === 6 && give.options[1].type === 4 && give.options[1].required === true);
 check("sends the bot token on every call", calls.length > 0 && calls.every((c) => c.auth === "Bot test-token"));
@@ -127,6 +138,13 @@ check("another bot's message is not answered", !find((c) => c.body && c.body.mes
 const b = find((c) => c.path === "/interactions/i3/itok3/callback");
 check("a command with a mistake still answers, only to that person", b && b.body.data.content === "Something went wrong in this command." && b.body.data.flags === 64, JSON.stringify(b && b.body));
 check("and the mistake is printed for the bot maker", out.includes("the command broken stopped with a mistake"));
+
+const bal = find((c) => c.path === "/interactions/i4/itok4/callback");
+check("variables: /give stored 10 + 5 coins for the member; the author still has the first value", bal && bal.body.data.content === "<@222> has 15 coins. You have 10.", JSON.stringify(bal && bal.body));
+const saved = (() => { try { return JSON.parse(fs.readFileSync(path.join(dir, ".discord-naja", "vars.json"), "utf8")); } catch { return null; } })();
+check("variables are saved for the next run", saved && saved.users && saved.users["222"] && saved.users["222"].coins === 15, JSON.stringify(saved));
+check("a variable config.NAIL does not list says how to add it", out.includes("There is no bot variable called coinz") && out.includes("variables:"));
+check("commands in slash/ load too", !!bal);
 
 let failed = 0;
 for (const [name, ok, extra] of checks) {

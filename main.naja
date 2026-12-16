@@ -11,7 +11,7 @@ $--
 $-- What a command says is sent when its file ends. Each file in the project's commands/ folder is loaded by $botStart.
 $use[core/gateway;gateway]
 $use[core/rest;rest]
-$private[commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp]
+$private[commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp;vars;defaults;varsFile;loadVars;saveVars;defaultOf;whoseVar]
 
 $-- name -> the command: name, about, options (slash) and its body
 $let[commands;$table[]]
@@ -21,6 +21,10 @@ $let[botUser;nil]
 $let[testServer;nil]
 $let[prefix;!]
 $let[startedAt;0]
+$-- bot variables: kept in varsFile between runs; their names and first values come from config.NAIL variables:
+$let[vars;$table[bot;$table[];users;$table[];servers;$table[]]]
+$let[defaults;$table[]]
+$let[varsFile;.discord-naja/vars.json]
 
 $-- ---- making commands (the line at the top of each command file) ------------------------------------------------
 
@@ -82,14 +86,16 @@ $endfunction
 
 $-- ---- starting the bot -----------------------------------------------------------------------------------------
 
-$-- Loads every command in the project's commands/ folder.
+$-- Loads every command file: in commands/, or in the folders Najova IDE makes for each kind (slash/, prefix/ ...).
+$-- What a file is comes from its first line, so any of these folders can hold any kind.
 $function[loadCommands]
-  $if[$isFolder[commands] == false]
-    $return
-  $endif
-  $each[f;$files[commands]]
-    $if[$endsWith[$lower[$get[f]];.naja]]
-      $use[commands/$replace[$get[f];.naja;];command]
+  $each[folder;$list[commands;slash;prefix;buttons;menus;forms;events]]
+    $if[$isFolder[$get[folder]]]
+      $each[f;$files[$get[folder]]]
+        $if[$endsWith[$lower[$get[f]];.naja]]
+          $use[$get[folder]/$replace[$get[f];.naja;];command]
+        $endif
+      $endeach
     $endif
   $endeach
 $endfunction
@@ -106,6 +112,7 @@ $function[botStart;token;server]
   $set[testServer;$get[server]]
   $set[startedAt;$now]
   $rest.setToken[$get[token]]
+  $loadVars
   $loadCommands
   $-- servers + server messages + direct messages; the message words only when there are prefix commands (Discord
   $-- calls that a privileged intent: it is switched on in the Developer Portal's Bot page)
@@ -436,6 +443,119 @@ $endfunction
 $function[embedColour;hex]
   $let[e;$embedNow]
   $set[e.color;$colourOf[$get[hex]]]
+$endfunction
+
+$-- ---- bot variables ----------------------------------------------------------------------------------------------
+
+$-- The names and first values from config.NAIL (variables: with name: value lines), then what was saved last run.
+$function[loadVars]
+  $try
+    $let[config;$fromNail[$readFile[config.NAIL]]]
+    $if[$get[config.variables] != nil]
+      $set[defaults;$get[config.variables]]
+    $endif
+  $catch[why]
+  $endtry
+  $try
+    $let[saved;$fromJson[$readFile[$get[varsFile]]]]
+    $each[part;$list[bot;users;servers]]
+      $if[$item[$get[saved];$get[part]] != nil]
+        $insert[$get[vars];$get[part];$item[$get[saved];$get[part]]]
+      $endif
+    $endeach
+  $catch[why]
+  $endtry
+$endfunction
+
+$function[saveVars]
+  $makeFolder[.discord-naja]
+  $writeFile[$get[varsFile];$toJson[$get[vars]]]
+$endfunction
+
+$-- A variable's first value; a name config.NAIL does not list is a mistake (a typo would otherwise make a new one).
+$function[defaultOf;name]
+  $if[$contains[$get[defaults];$get[name]] == false]
+    $error[There is no bot variable called $get[name]: add it to config.NAIL under variables:, like   $get[name]: 0]
+  $endif
+  $return[$item[$get[defaults];$get[name]]]
+$endfunction
+
+$-- The table that holds one user's or server's variables (made when it is first needed).
+$function[whoseVar;part;id]
+  $let[all;$item[$get[vars];$get[part]]]
+  $if[$item[$get[all];$get[id]] == nil]
+    $insert[$get[all];$get[id];$table[]]
+  $endif
+  $return[$item[$get[all];$get[id]]]
+$endfunction
+
+$-- The whole bot's variable.
+$function[getVar;name]
+  $let[first;$defaultOf[$get[name]]]
+  $let[v;$item[$get[vars.bot];$get[name]]]
+  $if[$get[v] == nil]
+    $return[$get[first]]
+  $endif
+  $return[$get[v]]
+$endfunction
+
+$function[setVar;name;value]
+  $defaultOf[$get[name]]
+  $insert[$get[vars.bot];$get[name];$get[value]]
+  $saveVars
+$endfunction
+
+$-- A user's variable: the person using the command, or the user ID given.
+$function[getUserVar;name;userID]
+  $let[first;$defaultOf[$get[name]]]
+  $if[$get[userID] == nil || $get[userID] == ""]
+    $set[userID;$authorID]
+  $endif
+  $let[v;$item[$whoseVar[users;$get[userID]];$get[name]]]
+  $if[$get[v] == nil]
+    $return[$get[first]]
+  $endif
+  $return[$get[v]]
+$endfunction
+
+$function[setUserVar;name;value;userID]
+  $defaultOf[$get[name]]
+  $if[$get[userID] == nil || $get[userID] == ""]
+    $set[userID;$authorID]
+  $endif
+  $insert[$whoseVar[users;$get[userID]];$get[name];$get[value]]
+  $saveVars
+$endfunction
+
+$-- Every user's value of a variable goes back to its first value.
+$function[resetUserVar;name]
+  $defaultOf[$get[name]]
+  $each[id;$keys[$get[vars.users]]]
+    $insert[$item[$get[vars.users];$get[id]];$get[name];nil]
+  $endeach
+  $saveVars
+$endfunction
+
+$-- A server's variable: this server, or the server ID given.
+$function[getServerVar;name;serverID]
+  $let[first;$defaultOf[$get[name]]]
+  $if[$get[serverID] == nil || $get[serverID] == ""]
+    $set[serverID;$serverID]
+  $endif
+  $let[v;$item[$whoseVar[servers;$get[serverID]];$get[name]]]
+  $if[$get[v] == nil]
+    $return[$get[first]]
+  $endif
+  $return[$get[v]]
+$endfunction
+
+$function[setServerVar;name;value;serverID]
+  $defaultOf[$get[name]]
+  $if[$get[serverID] == nil || $get[serverID] == ""]
+    $set[serverID;$serverID]
+  $endif
+  $insert[$whoseVar[servers;$get[serverID]];$get[name];$get[value]]
+  $saveVars
 $endfunction
 
 $-- ---- in a command's code: guards --------------------------------------------------------------------------------
