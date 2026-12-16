@@ -1,0 +1,2 @@
+$event[ready]
+$print[$botName is online.]

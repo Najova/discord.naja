@@ -48,7 +48,7 @@ $function[block_slash;args;heads;body]
     $set[about;$get[name]]
   $endif
   $if[$get[name] == nil || $count[$get[name]] > 32 || $replace[$get[name]; ;] != $get[name]]
-    $error[$slash needs a name of 1 to 32 letters, digits, - or _ with no spaces, like $slash[give;Give coins].]
+    $error[\$slash needs a name of 1 to 32 letters, digits, - or _ with no spaces, like \$slash\[give\;Give coins\].]
   $endif
   $let[options;$list[]]
   $each[h;$!heads]
@@ -65,7 +65,7 @@ $function[block_slash;args;heads;body]
       $push[$get[options];$table[name;$lower[$item[$get[h];2]];type;$get[type];description;$get[optAbout];required;$item[$get[h];5] != "optional";choices;$list[]]]
     $elseif[$get[what] == "choice"]
       $if[$count[$get[options]] == 0]
-        $error[/$get[name]: $choice goes under the $option it belongs to.]
+        $error[/$get[name]: \$choice goes under the \$option it belongs to.]
       $endif
       $let[value;$item[$get[h];3]]
       $if[$get[value] == nil]
@@ -108,7 +108,7 @@ $function[block_event;args;heads;body]
   $let[word;$lower[$item[$!args;1]]]
   $let[t;$eventOf[$get[word]]]
   $if[$get[t] == nil]
-    $error[$event[$get[word]] is not an event: use join, leave, reaction, message, deleted or ready.]
+    $error[\$event\[$get[word]\] is not an event: use join, leave, reaction, message, deleted or ready.]
   $endif
   $if[$item[$get[events];$get[t]] == nil]
     $insert[$get[events];$get[t];$list[]]
@@ -148,7 +148,7 @@ $function[botStart;token;server]
     $set[token;$env[DISCORD_TOKEN]]
   $endif
   $if[$get[token] == nil || $get[token] == ""]
-    $error[$botStart needs the bot's token: $botStart[$env[DISCORD_TOKEN]], with DISCORD_TOKEN set before naja run (Najova IDE's Bot tab keeps it for you).]
+    $error[\$botStart needs the bot's token: \$botStart\[\$env\[DISCORD_TOKEN\]\], with DISCORD_TOKEN set before naja run (Najova IDE's Bot tab keeps it for you).]
   $endif
   $set[testServer;$get[server]]
   $set[startedAt;$now]
@@ -351,7 +351,7 @@ $function[reply;ctx]
     $set[got;$rest.request[POST;/channels/$get[ctx.target]/messages;$get[a]]]
   $elseif[$get[said] && $get[ctx.kind] == "event"]
     $if[$get[ctx.data.channel_id] == nil]
-      $print[Discord.naja: the $get[ctx.name] event said something but has no channel to say it in: add $sendTo[channel ID].]
+      $print[Discord.naja: the $get[ctx.name] event said something but has no channel to say it in: add \$sendTo\[channel ID\].]
       $return
     $endif
     $set[got;$rest.request[POST;/channels/$get[ctx.data.channel_id]/messages;$get[a]]]
@@ -552,7 +552,7 @@ $function[colourOf;hex]
       $set[i;$get[i] + 1]
     $endeach
     $if[$get[at] == 0]
-      $error[$embedColour takes a colour like #5a3fd4, not $get[hex].]
+      $error[\$embedColour takes a colour like #5a3fd4, not $get[hex].]
     $endif
     $set[n;$get[n] * 16 + $get[at] - 1]
   $endeach
@@ -572,7 +572,7 @@ $function[styleOf;word]
   $endif
   $let[n;$item[$get[styles];$lower[$get[word]]]]
   $if[$get[n] == nil]
-    $error[$addButton colours are blue, grey, green or red, not $get[word].]
+    $error[\$addButton colours are blue, grey, green or red, not $get[word].]
   $endif
   $return[$get[n]]
 $endfunction

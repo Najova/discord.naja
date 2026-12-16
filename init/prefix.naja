@@ -1,0 +1,2 @@
+$prefix[{name}]
+$say[You said: $message]

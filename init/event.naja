@@ -1,0 +1,2 @@
+$event[{name}]
+$print[The {name} event happened.]

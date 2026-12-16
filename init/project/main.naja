@@ -1,0 +1,3 @@
+$-- The bot starts here. Each command is its own file: slash/, prefix/, buttons/ and events/ hold them, and
+$-- $botStart loads them all. Set the bot's token as DISCORD_TOKEN before naja run (Najova IDE's Bot tab keeps it).
+$botStart[$env[DISCORD_TOKEN]]

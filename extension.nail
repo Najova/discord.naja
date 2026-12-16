@@ -13,3 +13,56 @@ blocks:
   prefix: "alias"
   buttonPress: ""
   event: ""
+init:
+  about: "A Discord bot. Each command is its own file under slash/, prefix/, buttons/ or events/, starting with what it answers. Set the bot's token as DISCORD_TOKEN before naja run (or in Najova IDE's Bot tab)."
+  project: "init/project"
+  main: "main.naja"
+  items: "commands"
+  kinds:
+  >
+    label: "slash command"
+    folder: "slash"
+    show: "/{name}"
+    template: "init/slash.naja"
+    asks:
+    >
+      id: "name"
+      label: "Name (people type /name)"
+    >
+      id: "about"
+      label: "What it does"
+      default: "A new command"
+  >
+    label: "prefix command"
+    folder: "prefix"
+    show: "!{name}"
+    template: "init/prefix.naja"
+    asks:
+    >
+      id: "name"
+      label: "Name (people type !name)"
+  >
+    label: "button"
+    folder: "buttons"
+    show: "button {name}"
+    template: "init/button.naja"
+    asks:
+    >
+      id: "name"
+      label: "Button ID (the id in $addButton[label;id])"
+  >
+    label: "event"
+    folder: "events"
+    show: "event {name}"
+    template: "init/event.naja"
+    asks:
+    >
+      id: "name"
+      label: "Which event?"
+      choices:
+      > "ready"
+      > "message"
+      > "join"
+      > "leave"
+      > "reaction"
+      > "deleted"
