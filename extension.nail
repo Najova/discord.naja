@@ -13,6 +13,7 @@ blocks:
   prefix: "alias"
   buttonPress: ""
   menuPick: ""
+  formSent: ""
   event: ""
 init:
   about: "A Discord bot. Each command is its own file under slash/, prefix/, buttons/ or events/, starting with what it answers. Set the bot's token as DISCORD_TOKEN before naja run (or in Najova IDE's Bot tab)."

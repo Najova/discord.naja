@@ -11,13 +11,14 @@ $--
 $-- What a command says is sent when its file ends. Each file in the project's commands/ folder is loaded by $botStart.
 $use[core/gateway;gateway]
 $use[core/rest;rest]
-$private[commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp;vars;defaults;varsFile;loadVars;saveVars;defaultOf;whoseVar;buttons;cooldowns;guilds;isAdmin;styleOf;events;eventOf;runEvents;handle;permsOf;permBit;channels;guildOf;dmChannel;menus]
+$private[commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp;vars;defaults;varsFile;loadVars;saveVars;defaultOf;whoseVar;buttons;cooldowns;guilds;isAdmin;styleOf;events;eventOf;runEvents;handle;permsOf;permBit;channels;guildOf;dmChannel;menus;forms]
 
 $-- name -> the command: name, about, options (slash) and its body
 $let[commands;$table[]]
 $let[prefixes;$table[]]
 $let[buttons;$table[]]
 $let[menus;$table[]]
+$let[forms;$table[]]
 $-- event name -> list of files for it
 $let[events;$table[]]
 $-- "command:user" -> when it can be used again ($now seconds); guilds: server ID -> its roles and owner, for prefix commands
@@ -38,12 +39,18 @@ $-- ---- making commands (the line at the top of each command file) ------------
 
 $-- Discord's option types, by the words a bot maker writes.
 $function[typeOf;word]
+  $if[$get[word] == nil]
+    $return[nil]
+  $endif
   $let[types;$table[text;3;string;3;whole;4;integer;4;yesno;5;boolean;5;user;6;member;6;channel;7;role;8;number;10]]
   $return[$item[$get[types];$lower[$get[word]]]]
 $endfunction
 
 $-- $slash[name;about] with $option[name;type;about] lines (and $choice[label;value] under an option), then its code.
 $function[block_slash;args;heads;body]
+  $if[$item[$!args;1] == nil]
+    $error[\$slash needs a name, like \$slash\[give\;Give coins\].]
+  $endif
   $let[name;$lower[$item[$!args;1]]]
   $let[about;$item[$!args;2]]
   $if[$get[about] == nil || $get[about] == ""]
@@ -82,6 +89,9 @@ $endfunction
 
 $-- $prefix[name] with $alias[other] lines, then its code: answers "!name" in a channel.
 $function[block_prefix;args;heads;body]
+  $if[$item[$!args;1] == nil]
+    $error[\$prefix needs a name, like \$prefix\[ping\].]
+  $endif
   $let[name;$lower[$item[$!args;1]]]
   $let[cmd;$table[kind;prefix;name;$get[name];body;$get[body]]]
   $insert[$get[prefixes];$get[name];$get[cmd]]
@@ -100,6 +110,9 @@ $endfunction
 
 $-- The events a file can start with, and Discord's names for them.
 $function[eventOf;word]
+  $if[$get[word] == nil]
+    $return[nil]
+  $endif
   $let[names;$table[join;GUILD_MEMBER_ADD;leave;GUILD_MEMBER_REMOVE;reaction;MESSAGE_REACTION_ADD;message;MESSAGE_CREATE;ready;READY;deleted;MESSAGE_DELETE]]
   $return[$item[$get[names];$lower[$get[word]]]]
 $endfunction
@@ -107,6 +120,9 @@ $endfunction
 $-- $event[join] (or leave, reaction, message, deleted, ready), then its code. An event has no command to answer:
 $-- what it says goes to the channel it happened in, or where $sendTo points.
 $function[block_event;args;heads;body]
+  $if[$item[$!args;1] == nil]
+    $error[\$event needs the event, like \$event\[join\]: join, leave, reaction, message, deleted or ready.]
+  $endif
   $let[word;$lower[$item[$!args;1]]]
   $let[t;$eventOf[$get[word]]]
   $if[$get[t] == nil]
@@ -132,6 +148,13 @@ $-- they picked.
 $function[block_menuPick;args;heads;body]
   $let[id;$item[$!args;1]]
   $insert[$get[menus];$get[id];$table[kind;menu;name;$get[id];body;$get[body]]]
+$endfunction
+
+$-- $formSent[id], then its code: runs when someone sends a form shown with $showForm[id;title]. $field[id] is what
+$-- they wrote in each field.
+$function[block_formSent;args;heads;body]
+  $let[id;$item[$!args;1]]
+  $insert[$get[forms];$get[id];$table[kind;form;name;$get[id];body;$get[body]]]
 $endfunction
 
 $-- ---- starting the bot -----------------------------------------------------------------------------------------
@@ -234,6 +257,11 @@ $function[handle;name;data]
     $if[$get[cmd] != nil]
       $runCommand[$get[cmd];$contextOf[slash;$get[data]]]
     $endif
+  $elseif[$get[name] == "INTERACTION_CREATE" && $get[data.type] == 5]
+    $let[cmd;$item[$get[forms];$get[data.data.custom_id]]]
+    $if[$get[cmd] != nil]
+      $runCommand[$get[cmd];$contextOf[button;$get[data]]]
+    $endif
   $elseif[$get[name] == "INTERACTION_CREATE" && $get[data.type] == 3 && $get[data.data.component_type] == 3]
     $let[cmd;$item[$get[menus];$get[data.data.custom_id]]]
     $if[$get[cmd] != nil]
@@ -297,7 +325,7 @@ $function[contextOf;kind;data]
       $set[i;$get[i] + 1]
     $endwhile
   $endif
-  $return[$table[kind;$get[kind];data;$get[data];user;$get[user];member;$get[member];options;$get[options];words;$get[words];message;$get[rest];lines;$list[];embeds;$list[];buttons;$list[];menus;$list[];hidden;false;stopped;false;target;nil;dm;nil;deleteAfter;nil]]
+  $return[$table[kind;$get[kind];data;$get[data];user;$get[user];member;$get[member];options;$get[options];words;$get[words];message;$get[rest];lines;$list[];embeds;$list[];buttons;$list[];menus;$list[];form;nil;hidden;false;stopped;false;target;nil;dm;nil;deleteAfter;nil]]
 $endfunction
 
 $-- Runs a command's code, then sends what it said. A mistake in the code is printed, and the person gets a short
@@ -350,7 +378,13 @@ $function[reply;ctx]
   $let[a;$answerOf[$get[ctx]]]
   $let[said;$count[$get[ctx.lines]] + $count[$get[ctx.embeds]] + $count[$get[ctx.buttons]] + $count[$get[ctx.menus]] > 0]
   $let[got;nil]
-  $if[$get[ctx.kind] == "slash" || $get[ctx.kind] == "button"]
+  $if[$get[ctx.form] != nil]
+    $if[$get[ctx.kind] != "slash" && $get[ctx.kind] != "button"]
+      $print[Discord.naja: a form can only be shown by a slash command, a button or a menu, not a $get[ctx.kind].]
+      $return
+    $endif
+    $set[got;$rest.request[POST;/interactions/$get[ctx.data.id]/$get[ctx.data.token]/callback;$table[type;9;data;$get[ctx.form]]]]
+  $elseif[$get[ctx.kind] == "slash" || $get[ctx.kind] == "button"]
     $-- a slash command or button press always gets its answer (within 3 seconds), or Discord says the bot did not respond
     $if[$get[said] == false]
       $set[a.content;Done.]
@@ -790,6 +824,52 @@ $function[picked;n]
     $return[nil]
   $endif
   $return[$item[$get[c.data.data.values];$get[n]]]
+$endfunction
+
+$-- Shows a form instead of an answer: $showForm[id;title], then a $formField for each box (five at most).
+$-- A file starting with $formSent[id] runs when it is sent.
+$function[showForm;id;title]
+  $let[c;$context]
+  $set[c.form;$table[custom_id;$get[id];title;$get[title];components;$list[]]]
+$endfunction
+
+$-- $formField[id;label], $formField[id;label;long] for a big box, $formField[id;label;short;optional].
+$function[formField;id;label;size;optional]
+  $let[c;$context]
+  $if[$get[c.form] == nil]
+    $error[\$formField goes after the \$showForm it belongs to.]
+  $endif
+  $if[$count[$get[c.form.components]] == 5]
+    $error[A form can have five fields at most.]
+  $endif
+  $let[style;1]
+  $if[$get[size] != nil]
+    $if[$lower[$get[size]] == "long"]
+      $set[style;2]
+    $endif
+  $endif
+  $let[required;true]
+  $if[$get[optional] != nil]
+    $set[required;$lower[$get[optional]] != "optional"]
+  $endif
+  $let[box;$table[type;4;custom_id;$get[id];label;$get[label];style;$get[style];required;$get[required]]]
+  $push[$get[c.form.components];$table[type;1;components;$list[$get[box]]]]
+$endfunction
+
+$-- In a $formSent file: what was written in a field.
+$function[field;id]
+  $let[c;$context]
+  $if[$get[c.data.data.components] == nil]
+    $return[nil]
+  $endif
+  $each[row;$get[c.data.data.components]]
+    $each[box;$get[row.components]]
+      $if[$get[box.custom_id] == $get[id]]
+        $return[$get[box.value]]
+      $endif
+    $endeach
+  $endeach
+  $return[nil]
 $endfunction
 
 $-- ---- bot variables ----------------------------------------------------------------------------------------------

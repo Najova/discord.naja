@@ -86,6 +86,8 @@ wss.on("connection", (ws) => {
 		setTimeout(() => event("INTERACTION_CREATE", { id: "x4", token: "xtok4", type: 2, guild_id: "g1", channel_id: "c1", member: { user, permissions: "2" }, data: { name: "ban", options: [] } }), 3800);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "x5", token: "xtok5", type: 2, channel_id: "dmc", user, data: { name: "srv", options: [] } }), 3900);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "mp1", token: "mptok", type: 3, guild_id: "g1", channel_id: "c1", member: { user }, data: { custom_id: "colour", component_type: 3, values: ["blue"] } }), 4000);
+		setTimeout(() => event("INTERACTION_CREATE", { id: "f1", token: "ftok1", type: 2, guild_id: "g1", channel_id: "c1", member: { user }, data: { name: "report", options: [] } }), 4100);
+		setTimeout(() => event("INTERACTION_CREATE", { id: "f2", token: "ftok2", type: 5, guild_id: "g1", channel_id: "c1", member: { user }, data: { custom_id: "report", components: [{ type: 1, components: [{ type: 4, custom_id: "what", value: "The bot was slow" }] }, { type: 1, components: [{ type: 4, custom_id: "where", value: "" }] }] } }), 4200);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "i3", token: "itok3", type: 2, guild_id: "g1", channel_id: "c1", member: { user }, data: { name: "broken", options: [] } }), 1600);
 	});
 });
@@ -97,7 +99,7 @@ const mod = path.join(dir, "modules", "discord");
 fs.mkdirSync(mod, { recursive: true });
 for (const f of ["main.naja", "extension.nail", "core"]) fs.cpSync(path.join(ext, f), path.join(mod, f), { recursive: true });
 fs.writeFileSync(path.join(dir, "config.NAIL"), 'name: "testbot"\nmain: "main.naja"\nextensions:\n  discord: on\nvariables:\n  coins: 10\ndiscord:\n  prefix: "?"\n');
-fs.writeFileSync(path.join(dir, "main.naja"), "$botStart[$env[DISCORD_TOKEN];g1]\n$after[5]\n  $exit\n$endafter\n");
+fs.writeFileSync(path.join(dir, "main.naja"), "$botStart[$env[DISCORD_TOKEN];g1]\n$after[5.3]\n  $exit\n$endafter\n");
 fs.mkdirSync(path.join(dir, "commands"));
 fs.writeFileSync(path.join(dir, "commands", "give.naja"), `$slash[give;Give coins to a member]
 $option[member;user;Who gets them]
@@ -178,6 +180,16 @@ fs.writeFileSync(path.join(dir, "commands", "ban.naja"), `$slash[ban;Ban someone
 $onlyPerms[banMembers;No.]
 $say[You may ban.]
 `);
+fs.writeFileSync(path.join(dir, "commands", "report.naja"), `$slash[report;Report a problem]
+$showForm[report;Report a problem]
+$formField[what;What happened;long]
+$formField[where;Where;short;optional]
+`);
+fs.mkdirSync(path.join(dir, "forms"));
+fs.writeFileSync(path.join(dir, "forms", "report.naja"), `$formSent[report]
+$hidden
+$say[Thanks, $username. You wrote: $field[what]]
+`);
 fs.writeFileSync(path.join(dir, "commands", "srv.naja"), `$slash[srv;Servers only]
 $onlyServer
 $say[In a server.]
@@ -203,8 +215,8 @@ const checks = [];
 const check = (name, ok, extra = "") => checks.push([name, !!ok, extra]);
 const put = find((c) => c.method === "PUT");
 check("logs in with the token and the intents its files need", identify && identify.token === "test-token" && (identify.intents & 513) === 513 && (identify.intents & 32768) === 32768 && (identify.intents & 2) === 2 && (identify.intents & 1024) === 1024, JSON.stringify(identify && identify.intents));
-check("says it is online", out.includes("TestBot is online with 10 slash and 5 prefix commands"));
-check("puts the slash commands on the test server", put && put.path === "/applications/555/guilds/g1/commands" && put.body.length === 10, put && put.path);
+check("says it is online", out.includes("TestBot is online with 11 slash and 5 prefix commands"));
+check("puts the slash commands on the test server", put && put.path === "/applications/555/guilds/g1/commands" && put.body.length === 11, put && put.path);
 const give = put && put.body.find((c) => c.name === "give");
 check("/give has its two options with Discord's types", give && give.options.length === 2 && give.options[0].type === 6 && give.options[1].type === 4 && give.options[1].required === true);
 check("sends the bot token on every call", calls.length > 0 && calls.every((c) => c.auth === "Bot test-token"));
@@ -262,6 +274,10 @@ const sv = find((c) => c.path === "/interactions/x5/xtok5/callback");
 check("$onlyServer stops a command in direct messages", sv && sv.body.data.content === "This command works in servers only.", JSON.stringify(sv && sv.body));
 const mp = find((c) => c.path === "/interactions/mp1/mptok/callback");
 check("a menu pick runs its menus/ file with $picked", mp && mp.body.data.content === "You picked blue.", JSON.stringify(mp && mp.body));
+const fs1 = find((c) => c.path === "/interactions/f1/ftok1/callback"), fd = fs1 && fs1.body.data;
+check("$showForm answers with the form (type 9) and its fields", fs1 && fs1.body.type === 9 && fd.custom_id === "report" && fd.title === "Report a problem" && fd.components.length === 2 && fd.components[0].components[0].style === 2 && fd.components[1].components[0].required === false, JSON.stringify(fs1 && fs1.body));
+const fs2 = find((c) => c.path === "/interactions/f2/ftok2/callback");
+check("a sent form runs its forms/ file with $field", fs2 && fs2.body.data.content === "Thanks, sam. You wrote: The bot was slow" && fs2.body.data.flags === 64, JSON.stringify(fs2 && fs2.body));
 check("$cooldown lets the first use through and stops the second", w1 && w1.body.data.content === "Here are your daily coins." && w2 && /^Wait (59|60) more seconds before using this again\.$/.test(w2.body.data.content) && w2.body.data.flags === 64, JSON.stringify([w1 && w1.body.data.content, w2 && w2.body.data.content]));
 
 let failed = 0;
