@@ -49,13 +49,15 @@ variables:
 ## Functions
 
 - **Slash command settings:** `$option`, `$choice`, `$alias` (prefix commands)
-- **Who and where:** `$authorID`, `$username`, `$displayName`, `$avatar`, `$isBot`, `$serverID`, `$serverName`, `$channelID`, `$channelName`, `$messageID`, `$commandName`, `$botName`, `$botID`, `$uptime`
+- **The bot:** `$botStart`, `$botStatus`, `$botName`, `$botID`, `$ping`, `$serverCount`, `$uptime`
+- **Who and where:** `$authorID`, `$username`, `$displayName`, `$avatar`, `$isBot`, `$serverID`, `$serverName`, `$channelID`, `$channelName`, `$messageID`, `$commandName`
 - **What was sent:** `$option`, `$message`, `$word`, `$wordCount`, `$mention`, `$picked`, `$field`, `$emoji`
 - **The answer:** `$say`, `$hidden`, `$embedTitle`, `$embedText`, `$embedColour`, `$embedFooter`, `$embedImage`, `$embedThumbnail`, `$embedField`, `$embedAuthor`, `$embedTime`, `$embedLink`, `$nextEmbed`, `$addButton`, `$addLinkButton`, `$addMenu`, `$menuOption`, `$showForm`, `$formField`, `$sendTo`, `$dm`, `$deleteAfter`, `$react`
 - **Checks:** `$onlyIf`, `$onlyAdmin`, `$onlyPerms`, `$onlyIn`, `$onlyServer`, `$cooldown`, `$serverCooldown`, `$stop`
 - **Members:** `$giveRole`, `$takeRole`, `$kick`, `$ban`, `$unban`, `$timeout`
-- **Messages:** `$deleteMessage`, `$editMessage`, `$pin`
-- **Variables:** `$getVar`, `$setVar`, `$getUserVar`, `$setUserVar`, `$getServerVar`, `$setServerVar`, `$resetUserVar`
+- **Messages:** `$sendMessage`, `$deleteMessage`, `$editMessage`, `$pin`
+- **Variables:** `$getVar`, `$setVar`, `$getUserVar`, `$setUserVar`, `$getMemberVar`, `$setMemberVar` (a user in one server), `$getServerVar`, `$setServerVar`, `$resetUserVar`
+- **For packages:** `$varDefault`, `$botSetting`, `$botPrefix`
 
 If a command stops with a mistake, the person who used it gets "Something went wrong in this command." and the mistake is printed for you. The bot stays online.
 

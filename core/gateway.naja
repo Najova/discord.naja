@@ -3,6 +3,7 @@ $--   $gateway.connect[token;intents;onEvent;onStop]   logs in; onEvent gets (na
 $--                                                   onStop gets a message when the bot has to stop for good
 $--   $gateway.send[op;data]                           sends a gateway message (presence, for one)
 $--   $gateway.logOut                                   logs out
+$--   $gateway.ping                                     milliseconds from the last heartbeat to its acknowledgement (nil before one)
 $-- What it looks after (owner 2026-12-17, "All Najova, tested hard"): the heartbeat and its acknowledgement (no
 $-- acknowledgement before the next beat means the connection is dead: reconnect), resuming after a drop,
 $-- Discord's reconnect (op 7) and invalid session (op 9), waits that grow between tries, and a stop instead
@@ -24,7 +25,9 @@ $let[tries;0]
 $let[stopped;no]
 $let[loginFile;.discord-naja/logins.json]
 $let[mostLogins;900]
-$private[address;token;intents;onEvent;onStop;gw;beat;acked;seq;session;resumeAt;tries;stopped;loginFile;mostLogins]
+$let[beatAt;nil]
+$let[latency;nil]
+$private[address;token;intents;onEvent;onStop;gw;beat;acked;seq;session;resumeAt;tries;stopped;loginFile;mostLogins;beatAt;latency]
 
 $-- Logs in and keeps the bot connected until $gateway.logOut or a mistake that retrying can't fix.
 $-- usage: $gateway.connect[$env[DISCORD_TOKEN];513;$get[handle];$get[giveUp]]
@@ -48,6 +51,10 @@ $function[send;op;data]
   $endif
   $call[gw.Send;$toJson[$table[op;$get[op];d;$get[data]]]]
   $return[yes]
+$endfunction
+
+$function[ping]
+  $return[$get[latency]]
 $endfunction
 
 $-- Logs out: the session ends and nothing reconnects.
@@ -127,6 +134,9 @@ $function[heard;d]
     $endif
   $elseif[$get[op] == 11]
     $set[acked;yes]
+    $if[$get[beatAt] != nil]
+      $set[latency;$round[($now - $get[beatAt]) * 1000]]
+    $endif
   $elseif[$get[op] == 1]
     $beatNow
   $elseif[$get[op] == 7]
@@ -180,6 +190,7 @@ $function[beatNow]
     $return[nil]
   $endif
   $set[acked;no]
+  $set[beatAt;$now]
   $let[s;null]
   $if[$get[seq] != nil]
     $set[s;$get[seq]]

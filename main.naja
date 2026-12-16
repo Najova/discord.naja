@@ -11,7 +11,7 @@ $--
 $-- What a command says is sent when its file ends. Each file in the project's commands/ folder is loaded by $botStart.
 $use[core/gateway;gateway]
 $use[core/rest;rest]
-$private[commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp;vars;defaults;varsFile;loadVars;saveVars;defaultOf;whoseVar;buttons;cooldowns;guilds;isAdmin;styleOf;events;eventOf;runEvents;handle;permsOf;permBit;channels;guildOf;dmChannel;menus;forms;act;packagesOn;config]
+$private[commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp;vars;defaults;varsFile;loadVars;saveVars;defaultOf;whoseVar;buttons;cooldowns;guilds;isAdmin;styleOf;events;eventOf;runEvents;handle;permsOf;permBit;channels;guildOf;dmChannel;menus;forms;act;packagesOn;config;servers;presence]
 
 $-- name -> the command: name, about, options (slash) and its body
 $let[commands;$table[]]
@@ -20,6 +20,8 @@ $let[buttons;$table[]]
 $let[menus;$table[]]
 $let[forms;$table[]]
 $let[config;$table[]]
+$let[servers;$table[]]
+$let[presence;nil]
 $-- event name -> list of files for it
 $let[events;$table[]]
 $-- "command:user" -> when it can be used again ($now seconds); guilds: server ID -> its roles and owner, for prefix commands
@@ -279,10 +281,22 @@ $function[handle;name;data]
   $if[$get[name] == "READY"]
     $set[botUser;$get[data.user]]
     $set[appID;$get[data.application.id]]
+    $if[$get[data.guilds] != nil]
+      $each[g;$get[data.guilds]]
+        $insert[$get[servers];$get[g.id];true]
+      $endeach
+    $endif
+    $if[$get[presence] != nil]
+      $gateway.send[3;$get[presence]]
+    $endif
     $if[$count[$get[commands]] > 0]
       $registerSlash
     $endif
     $print[Discord.naja: $get[botUser.username] is online with $count[$get[commands]] slash and $count[$get[prefixes]] prefix commands.]
+  $elseif[$get[name] == "GUILD_CREATE"]
+    $insert[$get[servers];$get[data.id];true]
+  $elseif[$get[name] == "GUILD_DELETE" && $get[data.unavailable] != true]
+    $insert[$get[servers];$get[data.id];nil]
   $elseif[$get[name] == "INTERACTION_CREATE" && $get[data.type] == 2]
     $let[cmd;$item[$get[commands];$lower[$get[data.data.name]]]]
     $if[$get[cmd] != nil]
@@ -662,6 +676,40 @@ $function[guildOf;id]
     $insert[$get[guilds];$get[id];$get[g]]
   $endif
   $return[$get[g]]
+$endfunction
+
+$-- How many servers the bot is in.
+$function[serverCount]
+  $let[n;0]
+  $each[id;$keys[$get[servers]]]
+    $if[$item[$get[servers];$get[id]] == true]
+      $set[n;$get[n] + 1]
+    $endif
+  $endeach
+  $return[$get[n]]
+$endfunction
+
+$-- Milliseconds Discord took to answer the last heartbeat (nil just after starting).
+$function[ping]
+  $return[$gateway.ping]
+$endfunction
+
+$-- What the bot shows under its name: $botStatus[a game;playing] (or watching, listening, competing),
+$-- or $botStatus[words] for its own status line. Kept for reconnects.
+$function[botStatus;words;kind]
+  $let[types;$table[playing;0;listening;2;watching;3;competing;5]]
+  $let[activity;$table[name;Custom Status;type;4;state;$get[words]]]
+  $if[$get[kind] != nil && $get[kind] != ""]
+    $let[t;$item[$get[types];$lower[$get[kind]]]]
+    $if[$get[t] == nil]
+      $error[\$botStatus takes playing, watching, listening or competing, not $get[kind].]
+    $endif
+    $set[activity;$table[name;$get[words];type;$get[t]]]
+  $endif
+  $set[presence;$table[since;nil;activities;$list[$get[activity]];status;online;afk;false]]
+  $if[$get[botUser] != nil]
+    $gateway.send[3;$get[presence]]
+  $endif
 $endfunction
 
 $function[serverName]

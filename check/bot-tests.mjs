@@ -51,17 +51,20 @@ const user = { id: "111", username: "sam", global_name: "Sam", avatar: null };
 const wss = new WebSocketServer({ host: "127.0.0.1", port: 0 });
 await new Promise((r) => wss.on("listening", r));
 let identify = null;
+const presences = [];
 wss.on("connection", (ws) => {
 	const say = (o) => ws.readyState === 1 && ws.send(JSON.stringify(o));
-	say({ op: 10, d: { heartbeat_interval: 30000 } });
+	say({ op: 10, d: { heartbeat_interval: 1500 } });
 	let s = 0;
 	const event = (t, d) => say({ op: 0, t, s: ++s, d });
 	ws.on("message", (m) => {
 		const msg = JSON.parse(m);
-		if (msg.op === 1) say({ op: 11 });
+		if (msg.op === 1) setTimeout(() => say({ op: 11 }), 20);
+		if (msg.op === 3) presences.push(msg.d);
 		if (msg.op !== 2) return;
 		identify = msg.d;
-		event("READY", { v: 10, session_id: "s1", resume_gateway_url: `ws://127.0.0.1:${wss.address().port}`, user: { id: "999", username: "TestBot", bot: true }, application: { id: "555" } });
+		event("READY", { v: 10, session_id: "s1", resume_gateway_url: `ws://127.0.0.1:${wss.address().port}`, user: { id: "999", username: "TestBot", bot: true }, application: { id: "555" }, guilds: [{ id: "g1", unavailable: true }, { id: "g2", unavailable: true }] });
+		setTimeout(() => event("GUILD_CREATE", { id: "g3", name: "Third" }), 100);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "x0", type: 2 }), 250);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "i1", token: "itok", type: 2, guild_id: "g1", channel_id: "c1", member: { nick: null, user }, data: { name: "give", options: [{ name: "member", type: 6, value: "222" }, { name: "amount", type: 4, value: 5 }] } }), 400);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "i2", token: "itok2", type: 2, guild_id: "g1", channel_id: "c1", member: { nick: "Sammy", user }, data: { name: "give", options: [{ name: "member", type: 6, value: "222" }, { name: "amount", type: 4, value: 0 }] } }), 700);
@@ -100,6 +103,7 @@ wss.on("connection", (ws) => {
 		setTimeout(() => event("INTERACTION_CREATE", { id: "mw2", token: "mwtok2", type: 2, guild_id: "g1", channel_id: "c1", member: { user: mods, permissions: "1099511627776" }, data: { name: "warn", options: [{ name: "member", type: 6, value: "444" }] } }), 5000);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "mw3", token: "mwtok3", type: 2, guild_id: "g1", channel_id: "c1", member: { user: mods, permissions: "1099511627776" }, data: { name: "warnings", options: [{ name: "member", type: 6, value: "444" }] } }), 5100);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "mw4", token: "mwtok4", type: 2, guild_id: "g1", channel_id: "c1", member: { user, permissions: "0" }, data: { name: "warn", options: [{ name: "member", type: 6, value: "444" }] } }), 5200);
+		setTimeout(() => event("INTERACTION_CREATE", { id: "st1", token: "sttok", type: 2, guild_id: "g1", channel_id: "c1", member: { user }, data: { name: "stats", options: [] } }), 5400);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "i3", token: "itok3", type: 2, guild_id: "g1", channel_id: "c1", member: { user }, data: { name: "broken", options: [] } }), 1600);
 	});
 });
@@ -115,7 +119,7 @@ const pkgs = process.env.DISCORD_NAJA_PACKAGES || path.join(ext, "..", "discord.
 const withXp = fs.existsSync(path.join(pkgs, "xp", "extension.nail")) && fs.existsSync(path.join(pkgs, "moderation", "extension.nail"));
 if (withXp) for (const name of ["xp", "moderation"]) fs.cpSync(path.join(pkgs, name), path.join(dir, "packages", name), { recursive: true });
 fs.writeFileSync(path.join(dir, "config.NAIL"), 'name: "testbot"\nmain: "main.naja"\nextensions:\n  discord:' + (withXp ? '\n    packages:\n      xp: on\n      moderation: on' : ' on') + '\nvariables:\n  coins: 10\ndiscord:\n  prefix: "?"\n' + (withXp ? '  xp:\n    min: 150\n    max: 150\n    wait: 30\n    announce: "<@{user}> is now level {level}!"\n    rewards:\n      1: "r-lvl1"\n  moderation:\n    log: "c-modlog"\n    timeoutAt: 2\n    timeoutMinutes: 5\n' : ''));
-fs.writeFileSync(path.join(dir, "main.naja"), "$botStart[$env[DISCORD_TOKEN];g1]\n$after[6.2]\n  $exit\n$endafter\n");
+fs.writeFileSync(path.join(dir, "main.naja"), "$botStart[$env[DISCORD_TOKEN];g1]\n$after[6.4]\n  $exit\n$endafter\n");
 fs.mkdirSync(path.join(dir, "commands"));
 fs.writeFileSync(path.join(dir, "commands", "give.naja"), `$slash[give;Give coins to a member]
 $option[member;user;Who gets them]
@@ -220,6 +224,13 @@ $giveRole[r-muted;$option[member]]
 $timeout[$option[member];60;Calm down]
 $say[Done.]
 `);
+fs.writeFileSync(path.join(dir, "events", "ready.naja"), `$event[ready]
+$botStatus[with Najova;playing]
+`);
+fs.writeFileSync(path.join(dir, "commands", "stats.naja"), `$slash[stats;How the bot is doing]
+$say[$serverCount servers, ping $ping ms]
+$botStatus[Fixing bugs]
+`);
 fs.writeFileSync(path.join(dir, "commands", "srv.naja"), `$slash[srv;Servers only]
 $onlyServer
 $say[In a server.]
@@ -245,7 +256,7 @@ const checks = [];
 const check = (name, ok, extra = "") => checks.push([name, !!ok, extra]);
 const put = find((c) => c.method === "PUT");
 check("logs in with the token and the intents its files need", identify && identify.token === "test-token" && (identify.intents & 513) === 513 && (identify.intents & 32768) === 32768 && (identify.intents & 2) === 2 && (identify.intents & 1024) === 1024, JSON.stringify(identify && identify.intents));
-const slashCount = 12 + (withXp ? 5 : 0);
+const slashCount = 13 + (withXp ? 5 : 0);
 check("says it is online", out.includes(`TestBot is online with ${slashCount} slash and 6 prefix commands`));
 check("puts the slash commands on the test server", put && put.path === "/applications/555/guilds/g1/commands" && put.body.length === slashCount, put && put.path);
 const give = put && put.body.find((c) => c.name === "give");
@@ -334,6 +345,9 @@ if (withXp) {
 const lg = find((c) => c.method === "POST" && c.path === "/channels/c-log/messages");
 const lgSaid = find((c) => c.body && c.body.message_reference && c.body.message_reference.message_id === "m8");
 check("$sendMessage sends at once and gives the new message's ID", lg && lg.body.content === "Cleaned up." && lgSaid && /^Logged as sent\d+\.$/.test(lgSaid.body.content), JSON.stringify(lgSaid && lgSaid.body));
+const st = find((c) => c.path === "/interactions/st1/sttok/callback");
+check("$serverCount counts READY's servers and new ones; $ping is the heartbeat's time", st && /^3 servers, ping \d+ ms$/.test(st.body.data.content), JSON.stringify(st && st.body));
+check("$botStatus sets what the bot is playing (from the ready event), then its own status line", presences.length === 2 && presences[0].activities[0].name === "with Najova" && presences[0].activities[0].type === 0 && presences[1].activities[0].type === 4 && presences[1].activities[0].state === "Fixing bugs", JSON.stringify(presences));
 check("$cooldown lets the first use through and stops the second", w1 && w1.body.data.content === "Here are your daily coins." && w2 && /^Wait (59|60) more seconds before using this again\.$/.test(w2.body.data.content) && w2.body.data.flags === 64, JSON.stringify([w1 && w1.body.data.content, w2 && w2.body.data.content]));
 
 let failed = 0;
