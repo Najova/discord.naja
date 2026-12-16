@@ -19,7 +19,9 @@ blocks:
 ide:
   tab: "Bot"
   title: "Discord bot"
-  about: "Start the bot here while you work on it. The token stays on this PC, sealed for your Windows user, and never goes in the project."
+  about: "Start the bot here while you work on it, and make its commands."
+  settingsTitle: "Bot settings"
+  settingsAbout: "The token stays on this PC, sealed for your Windows user, and never goes in the project. The other settings are saved in config.NAIL."
   run:
     label: "Start the bot"
   secrets:
