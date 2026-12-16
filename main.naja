@@ -11,12 +11,13 @@ $--
 $-- What a command says is sent when its file ends. Each file in the project's commands/ folder is loaded by $botStart.
 $use[core/gateway;gateway]
 $use[core/rest;rest]
-$private[commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp;vars;defaults;varsFile;loadVars;saveVars;defaultOf;whoseVar;buttons;cooldowns;guilds;isAdmin;styleOf;events;eventOf;runEvents;handle;permsOf;permBit;channels;guildOf;dmChannel]
+$private[commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp;vars;defaults;varsFile;loadVars;saveVars;defaultOf;whoseVar;buttons;cooldowns;guilds;isAdmin;styleOf;events;eventOf;runEvents;handle;permsOf;permBit;channels;guildOf;dmChannel;menus]
 
 $-- name -> the command: name, about, options (slash) and its body
 $let[commands;$table[]]
 $let[prefixes;$table[]]
 $let[buttons;$table[]]
+$let[menus;$table[]]
 $-- event name -> list of files for it
 $let[events;$table[]]
 $-- "command:user" -> when it can be used again ($now seconds); guilds: server ID -> its roles and owner, for prefix commands
@@ -126,6 +127,13 @@ $function[runEvents;t;data]
   $endif
 $endfunction
 
+$-- $menuPick[id], then its code: runs when someone picks from a menu made with $addMenu[id;...]. $picked is what
+$-- they picked.
+$function[block_menuPick;args;heads;body]
+  $let[id;$item[$!args;1]]
+  $insert[$get[menus];$get[id];$table[kind;menu;name;$get[id];body;$get[body]]]
+$endfunction
+
 $-- ---- starting the bot -----------------------------------------------------------------------------------------
 
 $-- Loads every command file: in commands/, or in the folders Najova IDE makes for each kind (slash/, prefix/ ...).
@@ -226,6 +234,11 @@ $function[handle;name;data]
     $if[$get[cmd] != nil]
       $runCommand[$get[cmd];$contextOf[slash;$get[data]]]
     $endif
+  $elseif[$get[name] == "INTERACTION_CREATE" && $get[data.type] == 3 && $get[data.data.component_type] == 3]
+    $let[cmd;$item[$get[menus];$get[data.data.custom_id]]]
+    $if[$get[cmd] != nil]
+      $runCommand[$get[cmd];$contextOf[button;$get[data]]]
+    $endif
   $elseif[$get[name] == "INTERACTION_CREATE" && $get[data.type] == 3]
     $let[cmd;$item[$get[buttons];$get[data.data.custom_id]]]
     $if[$get[cmd] != nil]
@@ -284,7 +297,7 @@ $function[contextOf;kind;data]
       $set[i;$get[i] + 1]
     $endwhile
   $endif
-  $return[$table[kind;$get[kind];data;$get[data];user;$get[user];member;$get[member];options;$get[options];words;$get[words];message;$get[rest];lines;$list[];embeds;$list[];buttons;$list[];hidden;false;stopped;false;target;nil;dm;nil;deleteAfter;nil]]
+  $return[$table[kind;$get[kind];data;$get[data];user;$get[user];member;$get[member];options;$get[options];words;$get[words];message;$get[rest];lines;$list[];embeds;$list[];buttons;$list[];menus;$list[];hidden;false;stopped;false;target;nil;dm;nil;deleteAfter;nil]]
 $endfunction
 
 $-- Runs a command's code, then sends what it said. A mistake in the code is printed, and the person gets a short
@@ -323,12 +336,19 @@ $function[answerOf;ctx]
     $endeach
     $set[a.components;$get[rows]]
   $endif
+  $-- a menu takes a row of its own
+  $each[m;$get[ctx.menus]]
+    $if[$get[a.components] == nil]
+      $set[a.components;$list[]]
+    $endif
+    $push[$get[a.components];$table[type;1;components;$list[$get[m]]]]
+  $endeach
   $return[$get[a]]
 $endfunction
 
 $function[reply;ctx]
   $let[a;$answerOf[$get[ctx]]]
-  $let[said;$count[$get[ctx.lines]] + $count[$get[ctx.embeds]] + $count[$get[ctx.buttons]] > 0]
+  $let[said;$count[$get[ctx.lines]] + $count[$get[ctx.embeds]] + $count[$get[ctx.buttons]] + $count[$get[ctx.menus]] > 0]
   $let[got;nil]
   $if[$get[ctx.kind] == "slash" || $get[ctx.kind] == "button"]
     $-- a slash command or button press always gets its answer (within 3 seconds), or Discord says the bot did not respond
@@ -728,6 +748,48 @@ $-- A button that opens a web page.
 $function[addLinkButton;label;url]
   $let[c;$context]
   $push[$get[c.buttons];$table[type;2;label;$get[label];url;$get[url];style;5]]
+$endfunction
+
+$-- A menu under the answer: $addMenu[id;placeholder], then a $menuOption[label;value] or
+$-- $menuOption[label;value;about] for each choice. A file starting with $menuPick[id] runs when someone picks.
+$function[addMenu;id;placeholder]
+  $let[c;$context]
+  $if[$count[$get[c.menus]] + $floor[($count[$get[c.buttons]] + 4) / 5] >= 5]
+    $error[An answer can have five rows at most (each menu takes a row, buttons five to a row).]
+  $endif
+  $let[m;$table[type;3;custom_id;$get[id];options;$list[]]]
+  $if[$get[placeholder] != nil && $get[placeholder] != ""]
+    $set[m.placeholder;$get[placeholder]]
+  $endif
+  $push[$get[c.menus];$get[m]]
+$endfunction
+
+$function[menuOption;label;value;about]
+  $let[c;$context]
+  $if[$count[$get[c.menus]] == 0]
+    $error[\$menuOption goes after the \$addMenu it belongs to.]
+  $endif
+  $if[$get[value] == nil || $get[value] == ""]
+    $set[value;$get[label]]
+  $endif
+  $let[o;$table[label;$get[label];value;$get[value]]]
+  $if[$get[about] != nil && $get[about] != ""]
+    $set[o.description;$get[about]]
+  $endif
+  $let[m;$item[$get[c.menus];-1]]
+  $push[$get[m.options];$get[o]]
+$endfunction
+
+$-- In a $menuPick file: what was picked (its value), or the nth when more than one can be picked.
+$function[picked;n]
+  $let[c;$context]
+  $if[$get[n] == nil || $get[n] == ""]
+    $set[n;1]
+  $endif
+  $if[$get[c.data.data.values] == nil]
+    $return[nil]
+  $endif
+  $return[$item[$get[c.data.data.values];$get[n]]]
 $endfunction
 
 $-- ---- bot variables ----------------------------------------------------------------------------------------------

@@ -85,6 +85,7 @@ wss.on("connection", (ws) => {
 		setTimeout(() => event("INTERACTION_CREATE", { id: "x3", token: "xtok3", type: 2, guild_id: "g1", channel_id: "c1", member: { user, permissions: "4" }, data: { name: "ban", options: [] } }), 3700);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "x4", token: "xtok4", type: 2, guild_id: "g1", channel_id: "c1", member: { user, permissions: "2" }, data: { name: "ban", options: [] } }), 3800);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "x5", token: "xtok5", type: 2, channel_id: "dmc", user, data: { name: "srv", options: [] } }), 3900);
+		setTimeout(() => event("INTERACTION_CREATE", { id: "mp1", token: "mptok", type: 3, guild_id: "g1", channel_id: "c1", member: { user }, data: { custom_id: "colour", component_type: 3, values: ["blue"] } }), 4000);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "i3", token: "itok3", type: 2, guild_id: "g1", channel_id: "c1", member: { user }, data: { name: "broken", options: [] } }), 1600);
 	});
 });
@@ -109,6 +110,13 @@ $embedField[Given by;$username;inline]
 $setUserVar[coins;$getUserVar[coins;$option[member]] + $option[amount];$option[member]]
 $addButton[Say thanks;thanks;green]
 $addLinkButton[Help;https://najova.com]
+$addMenu[colour;Pick a colour]
+$menuOption[Red;red;Warm]
+$menuOption[Blue;blue]
+`);
+fs.mkdirSync(path.join(dir, "menus"));
+fs.writeFileSync(path.join(dir, "menus", "colour.naja"), `$menuPick[colour]
+$say[You picked $picked.]
 `);
 fs.mkdirSync(path.join(dir, "buttons"));
 fs.writeFileSync(path.join(dir, "buttons", "thanks.naja"), `$buttonPress[thanks]
@@ -222,7 +230,7 @@ check("variables are saved for the next run", saved && saved.users && saved.user
 check("a variable config.NAIL does not list says how to add it", out.includes("There is no bot variable called coinz") && out.includes("variables:"));
 check("commands in slash/ load too", !!bal);
 const comps = g1 && g1.body.data.components;
-check("buttons go under the answer in a row", comps && comps.length === 1 && comps[0].type === 1 && comps[0].components[0].custom_id === "thanks" && comps[0].components[0].style === 3 && comps[0].components[1].style === 5 && comps[0].components[1].url === "https://najova.com", JSON.stringify(comps));
+check("buttons go under the answer in a row, the menu in a row of its own", comps && comps.length === 2 && comps[1].components[0].type === 3 && comps[1].components[0].placeholder === "Pick a colour" && comps[1].components[0].options.length === 2 && comps[1].components[0].options[0].description === "Warm" && comps[0].type === 1 && comps[0].components[0].custom_id === "thanks" && comps[0].components[0].style === 3 && comps[0].components[1].style === 5 && comps[0].components[1].url === "https://najova.com", JSON.stringify(comps));
 const th = find((c) => c.path === "/interactions/b1/btok/callback");
 check("a button press runs its buttons/ file", th && th.body.data.content === "sam says thanks!", JSON.stringify(th && th.body));
 const a1 = find((c) => c.path === "/interactions/a1/atok1/callback"), a2 = find((c) => c.path === "/interactions/a2/atok2/callback");
@@ -252,6 +260,8 @@ const b3 = find((c) => c.path === "/interactions/x3/xtok3/callback"), b4 = find(
 check("$onlyPerms lets Ban Members through and stops Kick Members", b3 && b3.body.data.content === "You may ban." && b4 && b4.body.data.content === "No." && b4.body.data.flags === 64, JSON.stringify([b3 && b3.body.data.content, b4 && b4.body.data.content]));
 const sv = find((c) => c.path === "/interactions/x5/xtok5/callback");
 check("$onlyServer stops a command in direct messages", sv && sv.body.data.content === "This command works in servers only.", JSON.stringify(sv && sv.body));
+const mp = find((c) => c.path === "/interactions/mp1/mptok/callback");
+check("a menu pick runs its menus/ file with $picked", mp && mp.body.data.content === "You picked blue.", JSON.stringify(mp && mp.body));
 check("$cooldown lets the first use through and stops the second", w1 && w1.body.data.content === "Here are your daily coins." && w2 && /^Wait (59|60) more seconds before using this again\.$/.test(w2.body.data.content) && w2.body.data.flags === 64, JSON.stringify([w1 && w1.body.data.content, w2 && w2.body.data.content]));
 
 let failed = 0;
