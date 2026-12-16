@@ -6,6 +6,7 @@ description: "Discord bots in Najova: one file per command, read top to bottom, 
 licence: "Apache-2.0"
 entry: "main.naja"
 najova: "1.0"
+workbench: true
 needs:
 > "network"
 blocks:

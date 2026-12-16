@@ -1,9 +1,6 @@
 {
-  "name": "discord-naja-checks",
-  "private": true,
-  "description": "Test tools for Discord.naja (not part of the extension).",
-  "type": "module",
-  "dependencies": {
-    "ws": "^8.18.0"
-  }
+	"private": true,
+	"description": "Tests for Discord.naja (a fake Discord gateway and API). Not part of the extension.",
+	"type": "module",
+	"devDependencies": { "ws": "^8.23.3" }
 }
