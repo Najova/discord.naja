@@ -1,6 +1,7 @@
 $-- Discord.naja's calls to Discord's REST API, all in Najova ($fetch).
 $--   $rest.setToken[token]                  the bot token for every call
 $--   $rest.request[method;path;body]        one call: gives a table with ok, status and data (the answer as a value)
+$--   $rest.request[method;path;body;reason]  with a reason for the server's audit log
 $-- Rate limits (owner 2026-12-17, "All Najova, tested hard"): each answer says how many calls are left in its bucket and
 $-- when the bucket fills again; a call waits when its bucket is empty instead of being refused. A 429 answer is waited
 $-- out and tried again (three times at most), and a global limit holds every call until it ends. Discord bans an IP for
@@ -47,7 +48,7 @@ $function[waitFor;until]
 $endfunction
 
 $-- One call to Discord. body: a table or list (sent as JSON), or nil.
-$function[request;method;path;body]
+$function[request;method;path;body;reason]
   $let[route;$routeOf[$get[method];$get[path]]]
   $let[tries;0]
   $while[true]
@@ -61,6 +62,9 @@ $function[request;method;path;body]
       $endif
     $endif
     $let[headers;$table[Authorization;Bot $get[token];User-Agent;DiscordBot (https://najova.com, 0.1)]]
+    $if[$get[reason] != nil && $get[reason] != ""]
+      $insert[$get[headers];X-Audit-Log-Reason;$urlEncode[$get[reason]]]
+    $endif
     $let[options;$table[method;$get[method];headers;$get[headers]]]
     $if[$get[body] != nil]
       $insert[$get[headers];Content-Type;application/json]

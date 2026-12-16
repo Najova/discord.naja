@@ -23,7 +23,7 @@ const rest = http.createServer((req, res) => {
 	let body = "";
 	req.on("data", (d) => (body += d));
 	req.on("end", () => {
-		const call = { method: req.method, path: req.url, auth: req.headers.authorization, type: req.headers["content-type"], body: body ? JSON.parse(body) : null, at: Date.now() };
+		const call = { method: req.method, path: req.url, auth: req.headers.authorization, reason: req.headers["x-audit-log-reason"], type: req.headers["content-type"], body: body ? JSON.parse(body) : null, at: Date.now() };
 		// the first answer to a prefix command is refused once: the bot must wait retry_after and send it again
 		if (!refusedOnce && req.method === "POST" && req.url.endsWith("/messages")) {
 			refusedOnce = true;
@@ -37,6 +37,7 @@ const rest = http.createServer((req, res) => {
 		if (req.method === "GET" && req.url === "/guilds/g1") return json({ id: "g1", name: "Test Server", owner_id: "999", roles: [{ id: "g1", permissions: "1024" }, { id: "r-admin", permissions: "8" }] });
 		if (req.method === "GET" && req.url === "/channels/c1") return json({ id: "c1", name: "general" });
 		if (req.method === "POST" && req.url === "/users/@me/channels") return json({ id: "dm1" });
+		if (req.url === "/guilds/g1/members/666") return (res.writeHead(403, { "content-type": "application/json" }), res.end(JSON.stringify({ message: "Missing Permissions", code: 50013 })));
 		if (req.method === "POST" && /^\/channels\/[^/]+\/messages$/.test(req.url)) return json({ id: "sent" + calls.length, channel_id: req.url.split("/")[2] });
 		res.writeHead(req.method === "PUT" ? 200 : 204, { "content-type": "application/json", "x-ratelimit-bucket": "b-" + req.method, "x-ratelimit-remaining": "4", "x-ratelimit-reset-after": "1" });
 		res.end(req.method === "PUT" ? JSON.stringify(call.body) : "");
@@ -88,6 +89,8 @@ wss.on("connection", (ws) => {
 		setTimeout(() => event("INTERACTION_CREATE", { id: "mp1", token: "mptok", type: 3, guild_id: "g1", channel_id: "c1", member: { user }, data: { custom_id: "colour", component_type: 3, values: ["blue"] } }), 4000);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "f1", token: "ftok1", type: 2, guild_id: "g1", channel_id: "c1", member: { user }, data: { name: "report", options: [] } }), 4100);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "f2", token: "ftok2", type: 5, guild_id: "g1", channel_id: "c1", member: { user }, data: { custom_id: "report", components: [{ type: 1, components: [{ type: 4, custom_id: "what", value: "The bot was slow" }] }, { type: 1, components: [{ type: 4, custom_id: "where", value: "" }] }] } }), 4200);
+		setTimeout(() => event("INTERACTION_CREATE", { id: "md1", token: "mdtok1", type: 2, guild_id: "g1", channel_id: "c1", member: { user }, data: { name: "mod", options: [{ name: "member", type: 6, value: "222" }] } }), 4300);
+		setTimeout(() => event("INTERACTION_CREATE", { id: "md2", token: "mdtok2", type: 2, guild_id: "g1", channel_id: "c1", member: { user }, data: { name: "mod", options: [{ name: "member", type: 6, value: "666" }] } }), 4400);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "i3", token: "itok3", type: 2, guild_id: "g1", channel_id: "c1", member: { user }, data: { name: "broken", options: [] } }), 1600);
 	});
 });
@@ -99,7 +102,7 @@ const mod = path.join(dir, "modules", "discord");
 fs.mkdirSync(mod, { recursive: true });
 for (const f of ["main.naja", "extension.nail", "core"]) fs.cpSync(path.join(ext, f), path.join(mod, f), { recursive: true });
 fs.writeFileSync(path.join(dir, "config.NAIL"), 'name: "testbot"\nmain: "main.naja"\nextensions:\n  discord: on\nvariables:\n  coins: 10\ndiscord:\n  prefix: "?"\n');
-fs.writeFileSync(path.join(dir, "main.naja"), "$botStart[$env[DISCORD_TOKEN];g1]\n$after[5.3]\n  $exit\n$endafter\n");
+fs.writeFileSync(path.join(dir, "main.naja"), "$botStart[$env[DISCORD_TOKEN];g1]\n$after[5.6]\n  $exit\n$endafter\n");
 fs.mkdirSync(path.join(dir, "commands"));
 fs.writeFileSync(path.join(dir, "commands", "give.naja"), `$slash[give;Give coins to a member]
 $option[member;user;Who gets them]
@@ -190,6 +193,13 @@ fs.writeFileSync(path.join(dir, "forms", "report.naja"), `$formSent[report]
 $hidden
 $say[Thanks, $username. You wrote: $field[what]]
 `);
+fs.writeFileSync(path.join(dir, "commands", "mod.naja"), `$slash[mod;Moderate someone]
+$option[member;user;Who]
+$onlyIf[$kick[$option[member];Spamming] == true;I could not kick them.]
+$giveRole[r-muted;$option[member]]
+$timeout[$option[member];60;Calm down]
+$say[Done.]
+`);
 fs.writeFileSync(path.join(dir, "commands", "srv.naja"), `$slash[srv;Servers only]
 $onlyServer
 $say[In a server.]
@@ -215,8 +225,8 @@ const checks = [];
 const check = (name, ok, extra = "") => checks.push([name, !!ok, extra]);
 const put = find((c) => c.method === "PUT");
 check("logs in with the token and the intents its files need", identify && identify.token === "test-token" && (identify.intents & 513) === 513 && (identify.intents & 32768) === 32768 && (identify.intents & 2) === 2 && (identify.intents & 1024) === 1024, JSON.stringify(identify && identify.intents));
-check("says it is online", out.includes("TestBot is online with 11 slash and 5 prefix commands"));
-check("puts the slash commands on the test server", put && put.path === "/applications/555/guilds/g1/commands" && put.body.length === 11, put && put.path);
+check("says it is online", out.includes("TestBot is online with 12 slash and 5 prefix commands"));
+check("puts the slash commands on the test server", put && put.path === "/applications/555/guilds/g1/commands" && put.body.length === 12, put && put.path);
 const give = put && put.body.find((c) => c.name === "give");
 check("/give has its two options with Discord's types", give && give.options.length === 2 && give.options[0].type === 6 && give.options[1].type === 4 && give.options[1].required === true);
 check("sends the bot token on every call", calls.length > 0 && calls.every((c) => c.auth === "Bot test-token"));
@@ -278,6 +288,12 @@ const fs1 = find((c) => c.path === "/interactions/f1/ftok1/callback"), fd = fs1 
 check("$showForm answers with the form (type 9) and its fields", fs1 && fs1.body.type === 9 && fd.custom_id === "report" && fd.title === "Report a problem" && fd.components.length === 2 && fd.components[0].components[0].style === 2 && fd.components[1].components[0].required === false, JSON.stringify(fs1 && fs1.body));
 const fs2 = find((c) => c.path === "/interactions/f2/ftok2/callback");
 check("a sent form runs its forms/ file with $field", fs2 && fs2.body.data.content === "Thanks, sam. You wrote: The bot was slow" && fs2.body.data.flags === 64, JSON.stringify(fs2 && fs2.body));
+const kk = find((c) => c.method === "DELETE" && c.path === "/guilds/g1/members/222");
+const gr = find((c) => c.method === "PUT" && c.path === "/guilds/g1/members/222/roles/r-muted");
+const to = find((c) => c.method === "PATCH" && c.path === "/guilds/g1/members/222");
+const md1 = find((c) => c.path === "/interactions/md1/mdtok1/callback"), md2 = find((c) => c.path === "/interactions/md2/mdtok2/callback");
+check("$kick, $giveRole and $timeout call Discord, with the reason for the audit log", kk && kk.reason === "Spamming" && gr && to && to.body.communication_disabled_until && Date.parse(to.body.communication_disabled_until) - Date.now() > 50000 && to.reason === "Calm%20down" && md1 && md1.body.data.content === "Done.", JSON.stringify([kk && kk.reason, to && to.body, to && to.reason, md1 && md1.body.data]));
+check("a refused kick gives false, so $onlyIf can answer", md2 && md2.body.data.content === "I could not kick them." && out.includes("could not kick (403)"), JSON.stringify(md2 && md2.body));
 check("$cooldown lets the first use through and stops the second", w1 && w1.body.data.content === "Here are your daily coins." && w2 && /^Wait (59|60) more seconds before using this again\.$/.test(w2.body.data.content) && w2.body.data.flags === 64, JSON.stringify([w1 && w1.body.data.content, w2 && w2.body.data.content]));
 
 let failed = 0;

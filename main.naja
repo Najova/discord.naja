@@ -11,7 +11,7 @@ $--
 $-- What a command says is sent when its file ends. Each file in the project's commands/ folder is loaded by $botStart.
 $use[core/gateway;gateway]
 $use[core/rest;rest]
-$private[commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp;vars;defaults;varsFile;loadVars;saveVars;defaultOf;whoseVar;buttons;cooldowns;guilds;isAdmin;styleOf;events;eventOf;runEvents;handle;permsOf;permBit;channels;guildOf;dmChannel;menus;forms]
+$private[commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp;vars;defaults;varsFile;loadVars;saveVars;defaultOf;whoseVar;buttons;cooldowns;guilds;isAdmin;styleOf;events;eventOf;runEvents;handle;permsOf;permBit;channels;guildOf;dmChannel;menus;forms;act]
 
 $-- name -> the command: name, about, options (slash) and its body
 $let[commands;$table[]]
@@ -870,6 +870,56 @@ $function[field;id]
     $endeach
   $endeach
   $return[nil]
+$endfunction
+
+$-- ---- in a command's code: members ----------------------------------------------------------------------------
+$-- Each gives true when Discord did it, false when not (the bot needs the permission, and its role must be above
+$-- the member's): $onlyIf[$kick[$option[member]];I could not kick them.].
+
+$-- One member action; a refusal is printed for the bot maker.
+$function[act;what;method;path;body;reason]
+  $let[got;$rest.request[$get[method];$get[path];$get[body];$get[reason]]]
+  $if[$get[got.ok] != true]
+    $print[Discord.naja could not $get[what] ($get[got.status]): $toJson[$get[got.data]]]
+    $return[false]
+  $endif
+  $return[true]
+$endfunction
+
+$-- $giveRole[roleID] gives the person using the command a role; $giveRole[roleID;userID] gives someone else it.
+$function[giveRole;roleID;userID;reason]
+  $if[$get[userID] == nil || $get[userID] == ""]
+    $set[userID;$authorID]
+  $endif
+  $return[$act[give a role;PUT;/guilds/$serverID/members/$get[userID]/roles/$get[roleID];nil;$get[reason]]]
+$endfunction
+
+$function[takeRole;roleID;userID;reason]
+  $if[$get[userID] == nil || $get[userID] == ""]
+    $set[userID;$authorID]
+  $endif
+  $return[$act[take a role;DELETE;/guilds/$serverID/members/$get[userID]/roles/$get[roleID];nil;$get[reason]]]
+$endfunction
+
+$function[kick;userID;reason]
+  $return[$act[kick;DELETE;/guilds/$serverID/members/$get[userID];nil;$get[reason]]]
+$endfunction
+
+$function[ban;userID;reason]
+  $return[$act[ban;PUT;/guilds/$serverID/bans/$get[userID];$table[];$get[reason]]]
+$endfunction
+
+$function[unban;userID;reason]
+  $return[$act[unban;DELETE;/guilds/$serverID/bans/$get[userID];nil;$get[reason]]]
+$endfunction
+
+$-- Stops someone talking for so many seconds (Discord allows up to 28 days); 0 ends it.
+$function[timeout;userID;seconds;reason]
+  $let[until;nil]
+  $if[$get[seconds] > 0]
+    $set[until;$isoDate[$now + $get[seconds];UTC]]
+  $endif
+  $return[$act[time out;PATCH;/guilds/$serverID/members/$get[userID];$table[communication_disabled_until;$get[until]];$get[reason]]]
 $endfunction
 
 $-- ---- bot variables ----------------------------------------------------------------------------------------------
