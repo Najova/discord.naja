@@ -17,6 +17,7 @@ $let[onEvent;nil]
 $let[onStop;nil]
 $let[gw;nil]
 $let[beat;nil]
+$let[beatRound;0]
 $let[acked;yes]
 $let[seq;nil]
 $let[session;nil]
@@ -28,7 +29,7 @@ $let[logFile;.discord-naja/gateway.log]
 $let[mostLogins;900]
 $let[beatAt;nil]
 $let[latency;nil]
-$private[address;token;intents;onEvent;onStop;gw;beat;acked;seq;session;resumeAt;tries;stopped;loginFile;logFile;mostLogins;beatAt;latency]
+$private[address;token;intents;onEvent;onStop;gw;beat;beatRound;acked;seq;session;resumeAt;tries;stopped;loginFile;logFile;mostLogins;beatAt;latency]
 
 $-- Logs in and keeps the bot connected until $gateway.logOut or a mistake that retrying can't fix.
 $-- usage: $gateway.connect[$env[DISCORD_TOKEN];513;$get[handle];$get[giveUp]]
@@ -175,19 +176,24 @@ $function[identify]
 $endfunction
 
 $-- The heartbeat: the first after a random part of the interval (as Discord asks), then every interval.
+$-- A connection can drop before its first heartbeat: that wait belongs to an old round by then, and does nothing.
 $function[startBeat;seconds]
   $stopBeat
   $set[acked;yes]
+  $let[round;$get[beatRound]]
   $after[$mul[$random;$get[seconds]]]
-    $beatNow
-    $every[$get[seconds];link]
+    $if[$get[round] == $get[beatRound]]
       $beatNow
-    $endevery
-    $set[beat;$get[link]]
+      $every[$get[seconds];link]
+        $beatNow
+      $endevery
+      $set[beat;$get[link]]
+    $endif
   $endafter
 $endfunction
 
 $function[stopBeat]
+  $set[beatRound;$sum[$get[beatRound];1]]
   $if[$get[beat] != nil]
     $call[beat.Stop]
     $set[beat;nil]

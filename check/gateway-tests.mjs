@@ -14,6 +14,8 @@ const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z
 const ext = path.resolve(here, "..");
 const naja = process.env.NAJA || "naja";
 const BEAT = 300; // ms: the fake gateway's heartbeat interval, short so the tests are quick
+const SLOW_BEAT = 5000; // ms: for "early", whose connections drop before their first heartbeat
+let beatEvery = BEAT;
 
 // The fake gateway. token decides the case; log keeps what the bot did, per case.
 async function gateway() {
@@ -26,8 +28,8 @@ async function gateway() {
 		let token = null;
 		let n = 0;
 		const say = (o) => ws.readyState === 1 && ws.send(JSON.stringify(o));
-		const note = (what) => (log[token] ||= []).push({ conn: n, what });
-		say({ op: 10, d: { heartbeat_interval: BEAT } });
+		const note = (what) => (log[token] ||= []).push({ conn: n, what, at: Date.now() });
+		say({ op: 10, d: { heartbeat_interval: beatEvery } });
 		ws.on("message", (raw) => {
 			let m;
 			try {
@@ -42,7 +44,10 @@ async function gateway() {
 				note(m.op === 2 ? "identify" : `resume ${m.d.session_id} ${m.d.seq}`);
 				if (token === "bad") return ws.close(4004, "Authentication failed.");
 				if (token === "nointent") return ws.close(4014, "Disallowed intent(s).");
+				// three connections in a row drop before their first heartbeat
+				if (token === "early" && n < 4) setTimeout(() => ws.terminate(), 50);
 				if (m.op === 6) {
+					if (token === "early") return say({ op: 0, t: "RESUMED", s: 3, d: {} });
 					say({ op: 0, t: "RESUMED", s: 3, d: {} });
 					say({ op: 0, t: "BACK", s: 4, d: { conn: n } });
 					return;
@@ -116,6 +121,8 @@ const cases = [
 	["reconnect", 6, ["event BACK"], ["closed 4000", "resume s-reconnect 2"], ["timed out"]],
 	["invalid", 8, ["event BACK"], ["identify"], ["resume", "timed out"]],
 	["noack", 6, ["event BACK"], ["closed 4000", "resume s-noack 2"], ["timed out"]],
+	// drops before the first heartbeat must not leave a second heartbeat running
+	["early", 15, ["event RESUMED", "timed out"], ["resume s-early 2", "beat"], ["stopped:"]],
 	// 900 logins already today: the bot stops instead of logging in again
 	["capped", 3, ["stopped: The bot logged in 900 times"], [], ["event READY"]],
 ];
@@ -125,6 +132,7 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), "dnaja-gw-"));
 fs.cpSync(path.join(ext, "core"), path.join(root, "core"), { recursive: true });
 let failed = 0;
 for (const [token, seconds, outs, logs, nots] of cases) {
+	beatEvery = token === "early" ? SLOW_BEAT : BEAT;
 	bot(root, token, seconds);
 	const logins = path.join(root, ".discord-naja", "logins.json");
 	fs.rmSync(logins, { force: true });
@@ -139,6 +147,12 @@ for (const [token, seconds, outs, logs, nots] of cases) {
 	const log = (g.log[token] || []).map((l) => l.what).join("\n");
 	const miss = [...outs.filter((w) => !out.includes(w)).map((w) => `output lacks "${w}"`), ...logs.filter((w) => !log.includes(w)).map((w) => `gateway saw no "${w}"`), ...(token === "capped" && log.includes("identify") ? ["identified anyway"] : []), ...nots.filter((w) => out.includes(w) || (w === "resume" && log.includes("resume"))).map((w) => `has "${w}"`)];
 	if (token === "invalid" && (log.match(/identify/g) || []).length < 2) miss.push("did not identify again after op 9");
+	if (token === "early") {
+		const beats = (g.log[token] || []).filter((l) => l.conn === 4 && l.what.startsWith("beat")).map((l) => l.at);
+		const gaps = beats.slice(1).map((t, i) => t - beats[i]);
+		if (!gaps.length) miss.push("too few heartbeats to measure");
+		if (gaps.some((ms) => ms < SLOW_BEAT - 500)) miss.push(`heartbeats ${gaps.join(", ")} ms apart, not ${SLOW_BEAT}`);
+	}
 	// the bot's own log says why it reconnected
 	const said = fs.existsSync(gwlog) ? fs.readFileSync(gwlog, "utf8") : "";
 	const want = { drop: ["ready (new session)", "closed:", "resumed"], reconnect: ["op 7"], invalid: ["op 9"] }[token] || [];
