@@ -60,6 +60,7 @@ wss.on("connection", (ws) => {
 		if (msg.op !== 2) return;
 		identify = msg.d;
 		event("READY", { v: 10, session_id: "s1", resume_gateway_url: `ws://127.0.0.1:${wss.address().port}`, user: { id: "999", username: "TestBot", bot: true }, application: { id: "555" } });
+		setTimeout(() => event("INTERACTION_CREATE", { id: "x0", type: 2 }), 250);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "i1", token: "itok", type: 2, guild_id: "g1", channel_id: "c1", member: { nick: null, user }, data: { name: "give", options: [{ name: "member", type: 6, value: "222" }, { name: "amount", type: 4, value: 5 }] } }), 400);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "i2", token: "itok2", type: 2, guild_id: "g1", channel_id: "c1", member: { nick: "Sammy", user }, data: { name: "give", options: [{ name: "member", type: 6, value: "222" }, { name: "amount", type: 4, value: 0 }] } }), 700);
 		setTimeout(() => event("MESSAGE_CREATE", { id: "m1", channel_id: "c1", guild_id: "g1", content: "!p hello there", author: user, member: { nick: null } }), 1000);
@@ -73,6 +74,8 @@ wss.on("connection", (ws) => {
 		setTimeout(() => event("MESSAGE_CREATE", { id: "m4", channel_id: "c1", guild_id: "g1", content: "!kick", author: { id: "444", username: "ann" }, member: { roles: [] } }), 2700);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "w1", token: "wtok1", type: 2, guild_id: "g1", channel_id: "c1", member: { user }, data: { name: "daily", options: [] } }), 2800);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "w2", token: "wtok2", type: 2, guild_id: "g1", channel_id: "c1", member: { user }, data: { name: "daily", options: [] } }), 2900);
+		setTimeout(() => event("GUILD_MEMBER_ADD", { guild_id: "g1", user: { id: "555", username: "newbie" }, roles: [] }), 3000);
+		setTimeout(() => event("MESSAGE_REACTION_ADD", { user_id: "111", channel_id: "c1", message_id: "m1", guild_id: "g1", member: { user }, emoji: { id: null, name: "👍" } }), 3100);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "i3", token: "itok3", type: 2, guild_id: "g1", channel_id: "c1", member: { user }, data: { name: "broken", options: [] } }), 1600);
 	});
 });
@@ -84,7 +87,7 @@ const mod = path.join(dir, "modules", "discord");
 fs.mkdirSync(mod, { recursive: true });
 for (const f of ["main.naja", "extension.nail", "core"]) fs.cpSync(path.join(ext, f), path.join(mod, f), { recursive: true });
 fs.writeFileSync(path.join(dir, "config.NAIL"), 'name: "testbot"\nmain: "main.naja"\nextensions:\n  discord: on\nvariables:\n  coins: 10\n');
-fs.writeFileSync(path.join(dir, "main.naja"), "$botStart[$env[DISCORD_TOKEN];g1]\n$after[4.2]\n  $exit\n$endafter\n");
+fs.writeFileSync(path.join(dir, "main.naja"), "$botStart[$env[DISCORD_TOKEN];g1]\n$after[4.5]\n  $exit\n$endafter\n");
 fs.mkdirSync(path.join(dir, "commands"));
 fs.writeFileSync(path.join(dir, "commands", "give.naja"), `$slash[give;Give coins to a member]
 $option[member;user;Who gets them]
@@ -113,6 +116,14 @@ $say[Kicking is for admins, and you are one.]
 fs.writeFileSync(path.join(dir, "commands", "daily.naja"), `$slash[daily;Once a minute]
 $cooldown[60]
 $say[Here are your daily coins.]
+`);
+fs.mkdirSync(path.join(dir, "events"));
+fs.writeFileSync(path.join(dir, "events", "welcome.naja"), `$event[join]
+$sendTo[c-welcome]
+$say[Welcome, $username!]
+`);
+fs.writeFileSync(path.join(dir, "events", "react.naja"), `$event[reaction]
+$say[$username reacted with $emoji]
 `);
 fs.mkdirSync(path.join(dir, "slash"));
 fs.writeFileSync(path.join(dir, "slash", "balance.naja"), `$slash[balance;How many coins someone has]
@@ -147,7 +158,7 @@ const find = (pred) => calls.find(pred);
 const checks = [];
 const check = (name, ok, extra = "") => checks.push([name, !!ok, extra]);
 const put = find((c) => c.method === "PUT");
-check("logs in with the token and server + message intents", identify && identify.token === "test-token" && (identify.intents & 513) === 513 && (identify.intents & 32768) === 32768, JSON.stringify(identify && identify.intents));
+check("logs in with the token and the intents its files need", identify && identify.token === "test-token" && (identify.intents & 513) === 513 && (identify.intents & 32768) === 32768 && (identify.intents & 2) === 2 && (identify.intents & 1024) === 1024, JSON.stringify(identify && identify.intents));
 check("says it is online", out.includes("TestBot is online with 6 slash and 3 prefix commands"));
 check("puts the slash commands on the test server", put && put.path === "/applications/555/guilds/g1/commands" && put.body.length === 6, put && put.path);
 const give = put && put.body.find((c) => c.name === "give");
@@ -184,6 +195,11 @@ check("$onlyAdmin lets an admin through", a2 && a2.body.data.content === "Hello,
 const k3 = find((c) => c.body && c.body.message_reference && c.body.message_reference.message_id === "m3"), k4 = find((c) => c.body && c.body.message_reference && c.body.message_reference.message_id === "m4");
 check("a prefix command's admin check uses the server's roles", k3 && k3.body.content === "Kicking is for admins, and you are one." && k4 && k4.body.content === "You need Administrator for that.", JSON.stringify([k3 && k3.body.content, k4 && k4.body.content]));
 const w1 = find((c) => c.path === "/interactions/w1/wtok1/callback"), w2 = find((c) => c.path === "/interactions/w2/wtok2/callback");
+const wel = find((c) => c.path === "/channels/c-welcome/messages");
+check("a join event says its welcome where $sendTo points", wel && wel.body.content === "Welcome, newbie!", JSON.stringify(wel && wel.body));
+const re = find((c) => c.path === "/channels/c1/messages" && c.body && /reacted/.test(c.body.content || ""));
+check("a reaction event answers in that channel with $emoji", re && re.body.content === "sam reacted with 👍" && !re.body.message_reference, JSON.stringify(re && re.body));
+check("a broken event from Discord is noted and the bot keeps going", out.includes("could not handle INTERACTION_CREATE") && !!wel);
 check("$cooldown lets the first use through and stops the second", w1 && w1.body.data.content === "Here are your daily coins." && w2 && /^Wait (59|60) more seconds before using this again\.$/.test(w2.body.data.content) && w2.body.data.flags === 64, JSON.stringify([w1 && w1.body.data.content, w2 && w2.body.data.content]));
 
 let failed = 0;

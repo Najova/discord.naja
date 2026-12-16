@@ -11,12 +11,14 @@ $--
 $-- What a command says is sent when its file ends. Each file in the project's commands/ folder is loaded by $botStart.
 $use[core/gateway;gateway]
 $use[core/rest;rest]
-$private[commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp;vars;defaults;varsFile;loadVars;saveVars;defaultOf;whoseVar;buttons;cooldowns;guilds;isAdmin;styleOf]
+$private[commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp;vars;defaults;varsFile;loadVars;saveVars;defaultOf;whoseVar;buttons;cooldowns;guilds;isAdmin;styleOf;events;eventOf;runEvents;handle]
 
 $-- name -> the command: name, about, options (slash) and its body
 $let[commands;$table[]]
 $let[prefixes;$table[]]
 $let[buttons;$table[]]
+$-- event name -> list of files for it
+$let[events;$table[]]
 $-- "command:user" -> when it can be used again ($now seconds); guilds: server ID -> its roles and owner, for prefix commands
 $let[cooldowns;$table[]]
 $let[guilds;$table[]]
@@ -94,6 +96,35 @@ $function[block_buttonPress;args;heads;body]
   $insert[$get[buttons];$get[id];$table[kind;button;name;$get[id];body;$get[body]]]
 $endfunction
 
+$-- The events a file can start with, and Discord's names for them.
+$function[eventOf;word]
+  $let[names;$table[join;GUILD_MEMBER_ADD;leave;GUILD_MEMBER_REMOVE;reaction;MESSAGE_REACTION_ADD;message;MESSAGE_CREATE;ready;READY;deleted;MESSAGE_DELETE]]
+  $return[$item[$get[names];$lower[$get[word]]]]
+$endfunction
+
+$-- $event[join] (or leave, reaction, message, deleted, ready), then its code. An event has no command to answer:
+$-- what it says goes to the channel it happened in, or where $sendTo points.
+$function[block_event;args;heads;body]
+  $let[word;$lower[$item[$!args;1]]]
+  $let[t;$eventOf[$get[word]]]
+  $if[$get[t] == nil]
+    $error[$event[$get[word]] is not an event: use join, leave, reaction, message, deleted or ready.]
+  $endif
+  $if[$item[$get[events];$get[t]] == nil]
+    $insert[$get[events];$get[t];$list[]]
+  $endif
+  $push[$item[$get[events];$get[t]];$table[kind;event;name;$get[word];body;$get[body]]]
+$endfunction
+
+$function[runEvents;t;data]
+  $let[list;$item[$get[events];$get[t]]]
+  $if[$get[list] != nil]
+    $each[cmd;$get[list]]
+      $runCommand[$get[cmd];$contextOf[event;$get[data]]]
+    $endeach
+  $endif
+$endfunction
+
 $-- ---- starting the bot -----------------------------------------------------------------------------------------
 
 $-- Loads every command file: in commands/, or in the folders Najova IDE makes for each kind (slash/, prefix/ ...).
@@ -127,8 +158,15 @@ $function[botStart;token;server]
   $-- servers + server messages + direct messages; the message words only when there are prefix commands (Discord
   $-- calls that a privileged intent: it is switched on in the Developer Portal's Bot page)
   $let[intents;1 + 512 + 4096]
-  $if[$count[$get[prefixes]] > 0]
+  $if[$count[$get[prefixes]] > 0 || $item[$get[events];MESSAGE_CREATE] != nil]
     $set[intents;$get[intents] + 32768]
+  $endif
+  $-- members joining and leaving: privileged too (Server Members Intent in the Developer Portal)
+  $if[$item[$get[events];GUILD_MEMBER_ADD] != nil || $item[$get[events];GUILD_MEMBER_REMOVE] != nil]
+    $set[intents;$get[intents] + 2]
+  $endif
+  $if[$item[$get[events];MESSAGE_REACTION_ADD] != nil]
+    $set[intents;$get[intents] + 1024]
   $endif
   $gateway.connect[$get[token];$get[intents];$get[heard];$get[giveUp]]
 $endfunction
@@ -165,7 +203,16 @@ $endfunction
 
 $-- ---- what Discord sends ----------------------------------------------------------------------------------------
 
+$-- One event from Discord: a mistake while handling it is printed and the bot stays online.
 $function[heard;name;data]
+  $try
+    $handle[$get[name];$get[data]]
+  $catch[why]
+    $print[Discord.naja could not handle $get[name]: $get[why]]
+  $endtry
+$endfunction
+
+$function[handle;name;data]
   $if[$get[name] == "READY"]
     $set[botUser;$get[data.user]]
     $set[appID;$get[data.application.id]]
@@ -193,16 +240,31 @@ $function[heard;name;data]
       $endif
     $endif
   $endif
+  $if[$get[name] != "MESSAGE_CREATE" || $get[data.author.id] != $get[botUser.id]]
+    $runEvents[$get[name];$get[data]]
+  $endif
 $endfunction
 
 $-- What a command's code reads ($username, $option[...] ...) and what it builds for its answer.
 $function[contextOf;kind;data]
   $let[user;$get[data.author]]
   $let[member;$get[data.member]]
+  $if[$get[kind] == "event"]
+    $if[$get[data.user] != nil]
+      $set[user;$get[data.user]]
+    $endif
+    $if[$get[member] != nil]
+      $if[$get[member.user] != nil]
+        $set[user;$get[member.user]]
+      $endif
+    $endif
+  $endif
   $if[$get[kind] == "slash" || $get[kind] == "button"]
     $set[user;$get[data.user]]
     $if[$get[member] != nil]
-      $set[user;$get[member.user]]
+      $if[$get[member.user] != nil]
+        $set[user;$get[member.user]]
+      $endif
     $endif
   $endif
   $let[options;$table[]]
@@ -221,7 +283,7 @@ $function[contextOf;kind;data]
       $set[i;$get[i] + 1]
     $endwhile
   $endif
-  $return[$table[kind;$get[kind];data;$get[data];user;$get[user];member;$get[member];options;$get[options];words;$get[words];message;$get[rest];lines;$list[];embeds;$list[];buttons;$list[];hidden;false;stopped;false]]
+  $return[$table[kind;$get[kind];data;$get[data];user;$get[user];member;$get[member];options;$get[options];words;$get[words];message;$get[rest];lines;$list[];embeds;$list[];buttons;$list[];hidden;false;stopped;false;target;nil]]
 $endfunction
 
 $-- Runs a command's code, then sends what it said. A mistake in the code is printed, and the person gets a short
@@ -273,10 +335,26 @@ $function[reply;ctx]
       $set[a.content;Done.]
       $set[ctx.hidden;true]
     $endif
+    $if[$get[ctx.target] != nil && $get[said]]
+      $let[sent;$rest.request[POST;/channels/$get[ctx.target]/messages;$get[a]]]
+      $set[a;$table[content;Sent.]]
+      $set[ctx.hidden;true]
+      $if[$get[sent.ok] != true]
+        $set[a.content;Could not send it there.]
+      $endif
+    $endif
     $if[$get[ctx.hidden] == true]
       $set[a.flags;64]
     $endif
     $set[got;$rest.request[POST;/interactions/$get[ctx.data.id]/$get[ctx.data.token]/callback;$table[type;4;data;$get[a]]]]
+  $elseif[$get[said] && $get[ctx.target] != nil]
+    $set[got;$rest.request[POST;/channels/$get[ctx.target]/messages;$get[a]]]
+  $elseif[$get[said] && $get[ctx.kind] == "event"]
+    $if[$get[ctx.data.channel_id] == nil]
+      $print[Discord.naja: the $get[ctx.name] event said something but has no channel to say it in: add $sendTo[channel ID].]
+      $return
+    $endif
+    $set[got;$rest.request[POST;/channels/$get[ctx.data.channel_id]/messages;$get[a]]]
   $elseif[$get[said]]
     $set[a.message_reference;$table[message_id;$get[ctx.data.id]]]
     $set[got;$rest.request[POST;/channels/$get[ctx.data.channel_id]/messages;$get[a]]]
@@ -392,6 +470,18 @@ $-- A line of the answer.
 $function[say;text]
   $let[c;$context]
   $push[$get[c.lines];$get[text]]
+$endfunction
+
+$-- Sends the answer to another channel (a slash command still gets a short "Sent." so Discord sees an answer).
+$function[sendTo;channelID]
+  $let[c;$context]
+  $set[c.target;$get[channelID]]
+$endfunction
+
+$-- In a reaction event: the emoji (its name, like 👍 or a server emoji's name).
+$function[emoji]
+  $let[c;$context]
+  $return[$get[c.data.emoji.name]]
 $endfunction
 
 $-- Only the person who used the slash command sees the answer.
