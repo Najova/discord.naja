@@ -1,543 +1,460 @@
-$-- discord: Discord bots in Construct. $use[discord] in a bot, then:
-$--   $call[discord.start;$env[DISCORD_TOKEN]]            log in (the token comes from the environment)
-$--   $call[discord.slash;give;Give coins;member:user;amount:whole?]   a slash command and its options
-$--   $on[discord.Slash;cmd] ... $call[discord.reply;$get[cmd];Done!] ... $endon
-$-- Events: Ready, Message, Slash, Button, Join, Leave, Reaction. A message is text, or a table with
-$-- content, embed (title, description, color, fields ...), buttons (label, id, style or url) and private.
-$let[events;$helper]
-$-- Slash commands named before the bot starts wait here, so any file can name its commands at its top
-$-- (a module's top cannot wait for the helper); start hands them over and the helper registers them all at once.
-$let[waitingSlash;$list[]]
-$let[started;no]
-$private[waitingSlash;started]
+$-- Discord.naja 0.1: Discord bots in Najova, with no other program needed (owner 2026-12-17: all Najova, made the way
+$-- Bot Designer for Discord makes bots easy: one file per command, its trigger on line 1, read top to bottom).
+$--
+$--   main.naja                       commands/give.naja
+$--   $botStart[$env[DISCORD_TOKEN]]  $slash[give;Give coins to a member]
+$--                                   $option[member;user;Who gets them]
+$--                                   $option[amount;whole;How many]
+$--                                   $onlyIf[$option[amount] > 0;You can only give more than 0 coins.]
+$--                                   $say[<@$option[member]> got $option[amount] coins from $username.]
+$--
+$-- What a command says is sent when its file ends. Each file in the project's commands/ folder is loaded by $botStart.
+$use[core/gateway;gateway]
+$use[core/rest;rest]
+$private[commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp]
 
-$-- Logs the bot in and starts it; the slash commands named so far are registered then. Give the token from the environment, never in the script.
-$-- usage: $start[$env[DISCORD_TOKEN]]
-$function[start;token;options]
-  $set[started;yes]
-  $each[command;$get[waitingSlash]]
-    $call[events.slash;$get[command.name];$get[command.description];$get[command.a];$get[command.b];$get[command.c];$get[command.d];$get[command.e];$get[command.f];$get[command.g];$get[command.h]]
-  $endeach
-  $return[$call[events.start;$get[token];$get[options]]]
-$endfunction
-$-- Logs the bot out and ends the script.
-$function[stop]
-  $return[$call[events.stop]]
-$endfunction
-$-- A slash command in the long style: its name, what it does, then up to 8 options as name:type (a ? at the end makes it optional). A $slash block does this for you.
-$-- usage: $call[discord.slash;give;Give coins;member:user;amount:whole?]
-$function[slash;name;description;a;b;c;d;e;f;g;h]
-  $if[$get[started] == "no"]
-    $insert[$get[waitingSlash];$count[$get[waitingSlash]] + 1;$table[name;$get[name];description;$get[description];a;$get[a];b;$get[b];c;$get[c];d;$get[d];e;$get[e];f;$get[f];g;$get[g];h;$get[h]]]
-    $return[nil]
-  $endif
-  $return[$call[events.slash;$get[name];$get[description];$get[a];$get[b];$get[c];$get[d];$get[e];$get[f];$get[g];$get[h]]]
-$endfunction
-$-- Sends a message (text, or a table made with $embed, with buttons) to a channel: its id, or an event for that event's channel.
-$function[send;channel;message]
-  $settle
-  $return[$call[events.send;$get[channel];$get[message]]]
-$endfunction
-$-- Sends a private message to a person (their id, or the person of the event).
-$function[dm;person;message]
-  $settle
-  $return[$call[events.dm;$get[person];$get[message]]]
-$endfunction
-$-- Adds an emoji reaction to the message of a Message or Reaction event.
-$function[react;to;emoji]
-  $settle
-  $return[$call[events.react;$get[to];$get[emoji]]]
-$endfunction
-$-- Deletes the message of a Message or Reaction event.
-$function[deleteMessage;to]
-  $settle
-  $return[$call[events.deleteMessage;$get[to]]]
-$endfunction
-$-- Gives a person a role (by its name) in the server of the event.
-$function[addRole;where;person;role]
-  $settle
-  $return[$call[events.addRole;$get[where];$get[person];$get[role]]]
-$endfunction
-$-- Takes a role (by its name) away from a person in the server of the event.
-$function[removeRole;where;person;role]
-  $settle
-  $return[$call[events.removeRole;$get[where];$get[person];$get[role]]]
-$endfunction
-$-- Sets a person's nickname in the server of the event ("" puts back their own name).
-$function[setNick;where;person;nick]
-  $settle
-  $return[$call[events.setNick;$get[where];$get[person];$get[nick]]]
-$endfunction
-$-- A table about a person: id, name, nick, mention, avatar, created, joined, roles and bot (yes for a bot).
-$function[user;id;where]
-  $return[$call[events.user;$get[id];$get[where]]]
-$endfunction
-$-- A kept variable: scope member, user, server or global; where is the event (or nil for global). fallback: what to give back when the variable was never set ("" if left out), say 0 for a count.
-$function[getVar;scope;name;where;fallback]
-  $return[$call[events.getVar;$get[scope];$get[name];$get[where];$get[fallback]]]
-$endfunction
-$-- Keeps a variable (scope member, user, server or global) in discord-variables.json, so it stays after a restart.
-$function[setVar;scope;name;value;where]
-  $return[$call[events.setVar;$get[scope];$get[name];$get[value];$get[where]]]
-$endfunction
-$-- How long Discord takes to answer the bot, in milliseconds.
-$function[ping]
-  $return[$call[events.ping]]
-$endfunction
-$-- The bot's shards, one table each: id, state (ready, connecting, reconnecting ...), ping and servers. A bot in fewer than 2,500 servers has one. An event's server table has the shard it came on.
-$-- usage: $each[s;$call[discord.shards]] $print[$get[s.id]: $get[s.servers] servers] $endeach
-$function[shards]
-  $return[$call[events.shards]]
+$-- name -> the command: name, about, options (slash) and its body
+$let[commands;$table[]]
+$let[prefixes;$table[]]
+$let[appID;nil]
+$let[botUser;nil]
+$let[testServer;nil]
+$let[prefix;!]
+$let[startedAt;0]
+
+$-- ---- making commands (the line at the top of each command file) ------------------------------------------------
+
+$-- Discord's option types, by the words a bot maker writes.
+$function[typeOf;word]
+  $let[types;$table[text;3;string;3;whole;4;integer;4;yesno;5;boolean;5;user;6;member;6;channel;7;role;8;number;10]]
+  $return[$item[$get[types];$lower[$get[word]]]]
 $endfunction
 
-$-- Messages made easily.
-
-$-- A message with an embed: a title, its text and a colour (#5865f2, or a number).
-$function[embed;title;description;color]
-  $return[$table[embed;$table[title;$get[title];description;$get[description];color;$get[color]]]]
-$endfunction
-$-- A button for a message: its label, its id ($event[button] blocks get it) and style (blue, grey, green or red). A link button is a table with label and url.
-$function[button;label;id;style]
-  $return[$table[label;$get[label];id;$get[id];style;$get[style]]]
-$endfunction
-$-- A table about the bot itself: id and name.
-$function[bot]
-  $return[$call[events.bot]]
-$endfunction
-
-$-- 0.0.2, for packages: permissions, timeouts and a package's Node part.
-
-$-- yes when the person (or the person of the event) has a permission in the server, such as ManageMessages or ModerateMembers.
-$function[can;where;permission;person]
-  $return[$call[events.can;$get[where];$get[permission];$get[person]]]
-$endfunction
-$-- Times a person out for some minutes, with a reason (0 minutes ends a timeout).
-$function[timeout;where;person;minutes;reason]
-  $settle
-  $return[$call[events.timeout;$get[where];$get[person];$get[minutes];$get[reason]]]
-$endfunction
-$-- Runs a function of a package's Node part (for package makers): the package, the function and up to 6 values.
-$function[part;package;name;a;b;c;d;e;f]
-  $return[$call[events.part;$get[package];$get[name];$get[a];$get[b];$get[c];$get[d];$get[e];$get[f]]]
-$endfunction
-
-$-- 0.0.5: the short style. A command is a block; inside it the ConsCompact names work as they did in the Construct app:
-$--   $slash[give;Give coins to a member]
-$--     $slashOption[amount;whole;How many]          (types text, whole, number, yesno, user, channel, role; a 4th value "optional")
-$--     $onlyIf[$option[amount] > 0;Give at least 1 coin.]
-$--     $reply[Thanks $username!]
-$--   $endslash
-$-- Also $prefix[ping] ... $endprefix (with $prefixAlias[p] lines at its top) and $event[join] ... $endevent (ready, message,
-$-- join, leave, reaction, button). What $reply says is sent once, when the block ends ($ephemeral makes it private).
-$-- The long forms ($on[discord.Slash;cmd], $call[discord.reply;...]) keep working beside it.
-$-- fn: $slashOption[name;type;about;optional] :: Inside a $slash block, at its top: an option people fill in. type is text, whole, number, yesno, user, channel or role; a 4th value "optional" lets it be left out. Read it with $option[name].
-$-- fn: $prefixAlias[name] :: Inside a $prefix block, at its top: another name for the command, like p for ping.
-$-- fn: $on[discord.Ready;bot] ... $endon :: The long form of $event[ready]: the bot is online. bot has id and name.
-$-- fn: $on[discord.Message;msg] ... $endon :: The long form of $event[message] and $prefix blocks: a message in a channel the bot sees. msg has text, command, args, mentions, user, server, channel and ref.
-$-- fn: $on[discord.Slash;cmd] ... $endon :: The long form of $slash blocks: someone used a slash command. cmd has name, options, user, server, channel and ref.
-$-- fn: $on[discord.Button;click] ... $endon :: The long form of $event[button]: someone clicked a button. click has id, user, server, channel and ref.
-$-- fn: $on[discord.Join;member] ... $endon :: The long form of $event[join]: a member joined a server. member has user, server and ref.
-$-- fn: $on[discord.Leave;member] ... $endon :: The long form of $event[leave]: a member left a server. member has user, server and ref.
-$-- fn: $on[discord.Reaction;r] ... $endon :: The long form of $event[reaction]: someone added a reaction. r has emoji, the message text, user, server, channel and ref.
-$let[slashBlocks;$table[]]
-$let[prefixBlocks;$table[]]
-$let[eventBlocks;$table[]]
-$let[listening;no]
-$let[STOP;discord: stop here]
-$private[settle;slashBlocks;prefixBlocks;eventBlocks;listening;STOP;listen;runBlock;flush;here;optionSpec;varWhere;eventOf;person;default0]
-
-$function[optionSpec;head]
-  $let[name;$lower[$text[$item[$get[head];2]]]]
-  $let[type;$lower[$text[$item[$get[head];3]]]]
-  $let[types;$table[string;text;str;text;integer;whole;int;whole;boolean;yesno;bool;yesno;member;user;num;number]]
-  $if[$contains[$get[types];$get[type]]]
-    $set[type;$item[$get[types];$get[type]]]
-  $endif
-  $if[$get[type] == "" || $get[type] == "nil"]
-    $set[type;text]
-  $endif
-  $let[need;$lower[$text[$item[$get[head];5]]]]
-  $let[mark;""]
-  $if[$get[need] == "optional" || $get[need] == "no" || $get[need] == "false"]
-    $set[mark;?]
-  $endif
-  $let[about;$item[$get[head];4]]
-  $if[$get[about] == nil]
-    $return[$join[$get[name];:;$get[type];$get[mark]]]
-  $endif
-  $return[$join[$get[name];:;$get[type];$get[mark];:;$get[about]]]
-$endfunction
-
-$-- A slash command as a block. $slashOption lines at its top name its options: name, type (text, whole, number, yesno, user, channel, role), what it is for, and "optional". The lines inside run each time someone uses the command.
-$-- usage: $slash[give;Give coins to a member] $slashOption[amount;whole;How many] ... $endslash
+$-- $slash[name;about] with $option[name;type;about] lines (and $choice[label;value] under an option), then its code.
 $function[block_slash;args;heads;body]
-  $let[name;$lower[$text[$item[$get[args];1]]]]
-  $let[about;$item[$get[args];2]]
-  $if[$get[about] == nil]
+  $let[name;$lower[$item[$!args;1]]]
+  $let[about;$item[$!args;2]]
+  $if[$get[about] == nil || $get[about] == ""]
     $set[about;$get[name]]
   $endif
-  $let[specs;$list[]]
-  $each[head;$get[heads]]
-    $if[$lower[$item[$get[head];1]] == "slashoption"]
-      $add[$get[specs];$optionSpec[$get[head]]]
-    $else
-      $error[\$$item[$get[head];1] is not a line of a \$slash block (did you mean \$slashOption?).]
+  $if[$get[name] == nil || $count[$get[name]] > 32 || $replace[$get[name]; ;] != $get[name]]
+    $error[$slash needs a name of 1 to 32 letters, digits, - or _ with no spaces, like $slash[give;Give coins].]
+  $endif
+  $let[options;$list[]]
+  $each[h;$!heads]
+    $let[what;$lower[$item[$get[h];1]]]
+    $if[$get[what] == "option"]
+      $let[type;$typeOf[$item[$get[h];3]]]
+      $if[$get[type] == nil]
+        $error[/$get[name]: the option $item[$get[h];2] has no type called $item[$get[h];3]: use text, whole, number, yesno, user, channel or role.]
+      $endif
+      $let[optAbout;$item[$get[h];4]]
+      $if[$get[optAbout] == nil || $get[optAbout] == ""]
+        $set[optAbout;$item[$get[h];2]]
+      $endif
+      $push[$get[options];$table[name;$lower[$item[$get[h];2]];type;$get[type];description;$get[optAbout];required;$item[$get[h];5] != "optional";choices;$list[]]]
+    $elseif[$get[what] == "choice"]
+      $if[$count[$get[options]] == 0]
+        $error[/$get[name]: $choice goes under the $option it belongs to.]
+      $endif
+      $let[value;$item[$get[h];3]]
+      $if[$get[value] == nil]
+        $set[value;$item[$get[h];2]]
+      $endif
+      $let[last;$item[$get[options];-1]]
+      $push[$get[last.choices];$table[name;$item[$get[h];2];value;$get[value]]]
     $endif
   $endeach
-  $slash[$get[name];$get[about];$get[specs]]
-  $insert[$get[slashBlocks];$get[name];$get[body]]
-  $listen
+  $insert[$get[commands];$get[name];$table[kind;slash;name;$get[name];about;$get[about];options;$get[options];body;$get[body]]]
 $endfunction
 
-$-- A prefix command as a block, such as !ping. $prefixAlias lines at its top give it more names. $message and $argCount give the words after it.
-$-- usage: $prefix[ping] $prefixAlias[p] ... $endprefix
+$-- $prefix[name] with $alias[other] lines, then its code: answers "!name" in a channel.
 $function[block_prefix;args;heads;body]
-  $let[names;$list[$lower[$text[$item[$get[args];1]]]]]
-  $each[head;$get[heads]]
-    $if[$lower[$item[$get[head];1]] == "prefixalias"]
-      $add[$get[names];$lower[$text[$item[$get[head];2]]]]
-    $else
-      $error[\$$item[$get[head];1] is not a line of a \$prefix block (did you mean \$prefixAlias?).]
+  $let[name;$lower[$item[$!args;1]]]
+  $let[cmd;$table[kind;prefix;name;$get[name];body;$get[body]]]
+  $insert[$get[prefixes];$get[name];$get[cmd]]
+  $each[h;$!heads]
+    $if[$lower[$item[$get[h];1]] == "alias"]
+      $insert[$get[prefixes];$lower[$item[$get[h];2]];$get[cmd]]
     $endif
   $endeach
-  $each[name;$get[names]]
-    $insert[$get[prefixBlocks];$get[name];$get[body]]
+$endfunction
+
+$-- ---- starting the bot -----------------------------------------------------------------------------------------
+
+$-- Loads every command in the project's commands/ folder.
+$function[loadCommands]
+  $if[$isFolder[commands] == false]
+    $return
+  $endif
+  $each[f;$files[commands]]
+    $if[$endsWith[$lower[$get[f]];.naja]]
+      $use[commands/$replace[$get[f];.naja;];command]
+    $endif
   $endeach
-  $listen
 $endfunction
 
-$-- Lines that run on an event: ready, message, join, leave, reaction or button.
-$-- usage: $event[join] ... $endevent
-$function[block_event;args;heads;body]
-  $let[name;$lower[$text[$item[$get[args];1]]]]
-  $if[!$contains[$list[ready;message;join;leave;reaction;button];$get[name]]]
-    $error[No event called $get[name]: the events are ready, message, join, leave, reaction and button.]
+$-- $botStart[token] or $botStart[token;test server ID]: loads the commands, logs in and keeps the bot online.
+$-- A test server's commands show at once; without one they go to every server (Discord can take a minute).
+$function[botStart;token;server]
+  $if[$get[token] == nil || $get[token] == ""]
+    $set[token;$env[DISCORD_TOKEN]]
   $endif
-  $if[!$contains[$get[eventBlocks];$get[name]]]
-    $insert[$get[eventBlocks];$get[name];$list[]]
+  $if[$get[token] == nil || $get[token] == ""]
+    $error[$botStart needs the bot's token: $botStart[$env[DISCORD_TOKEN]], with DISCORD_TOKEN set before naja run (Najova IDE's Bot tab keeps it for you).]
   $endif
-  $add[$item[$get[eventBlocks];$get[name]];$get[body]]
-  $listen
+  $set[testServer;$get[server]]
+  $set[startedAt;$now]
+  $rest.setToken[$get[token]]
+  $loadCommands
+  $-- servers + server messages + direct messages; the message words only when there are prefix commands (Discord
+  $-- calls that a privileged intent: it is switched on in the Developer Portal's Bot page)
+  $let[intents;1 + 512 + 4096]
+  $if[$count[$get[prefixes]] > 0]
+    $set[intents;$get[intents] + 32768]
+  $endif
+  $gateway.connect[$get[token];$get[intents];$get[heard];$get[giveUp]]
 $endfunction
 
-$-- One listener for each kind of event, made the first time a block needs it.
-$function[listen]
-  $if[$get[listening] == "yes"]
-    $return[nil]
-  $endif
-  $set[listening;yes]
-  $on[events.Slash;cmd]
-    $if[$contains[$get[slashBlocks];$get[cmd.name]]]
-      $runBlock[$item[$get[slashBlocks];$get[cmd.name]];$get[cmd]]
-    $endif
-  $endon
-  $on[events.Message;msg]
-    $if[$get[msg.command] != "" && $contains[$get[prefixBlocks];$get[msg.command]]]
-      $runBlock[$item[$get[prefixBlocks];$get[msg.command]];$get[msg]]
-    $endif
-    $-- $event[message] blocks see all the words of the message (no command), on a copy
-    $if[$contains[$get[eventBlocks];message]]
-      $let[whole;$table[]]
-      $each[k;$keys[$get[msg]]]
-        $insert[$get[whole];$get[k];$item[$get[msg];$get[k]]]
-      $endeach
-      $insert[$get[whole];args;$split[$get[msg.text]]]
-      $insert[$get[whole];command;""]
-      $eventOf[message;$get[whole]]
-    $endif
-  $endon
-  $on[events.Ready;bot]
-    $eventOf[ready;$get[bot]]
-  $endon
-  $on[events.Join;member]
-    $eventOf[join;$get[member]]
-  $endon
-  $on[events.Leave;member]
-    $eventOf[leave;$get[member]]
-  $endon
-  $on[events.Reaction;reaction]
-    $eventOf[reaction;$get[reaction]]
-  $endon
-  $on[events.Button;click]
-    $eventOf[button;$get[click]]
-  $endon
+$function[giveUp;why]
+  $print[Discord.naja stopped: $get[why]]
+  $exit[1]
 $endfunction
 
-$function[eventOf;name;data]
-  $if[$contains[$get[eventBlocks];$get[name]]]
-    $each[body;$item[$get[eventBlocks];$get[name]]]
-      $runBlock[$get[body];$get[data]]
+$-- Puts the slash commands on Discord (all at once, so a command taken out of commands/ goes away too).
+$function[registerSlash]
+  $let[list;$list[]]
+  $each[name;$keys[$get[commands]]]
+    $let[c;$item[$get[commands];$get[name]]]
+    $let[opts;$list[]]
+    $each[o;$get[c.options]]
+      $let[one;$table[name;$get[o.name];type;$get[o.type];description;$get[o.description];required;$get[o.required]]]
+      $if[$count[$get[o.choices]] > 0]
+        $set[one.choices;$get[o.choices]]
+      $endif
+      $push[$get[opts];$get[one]]
+    $endeach
+    $push[$get[list];$table[name;$get[c.name];description;$get[c.about];type;1;options;$get[opts]]]
+  $endeach
+  $let[path;/applications/$get[appID]/commands]
+  $if[$get[testServer] != nil && $get[testServer] != ""]
+    $set[path;/applications/$get[appID]/guilds/$get[testServer]/commands]
+  $endif
+  $let[got;$rest.request[PUT;$get[path];$get[list]]]
+  $if[$get[got.ok] != true]
+    $print[Discord.naja could not put the slash commands on Discord ($get[got.status]): $toJson[$get[got.data]]]
+  $endif
+$endfunction
+
+$-- ---- what Discord sends ----------------------------------------------------------------------------------------
+
+$function[heard;name;data]
+  $if[$get[name] == "READY"]
+    $set[botUser;$get[data.user]]
+    $set[appID;$get[data.application.id]]
+    $if[$count[$get[commands]] > 0]
+      $registerSlash
+    $endif
+    $print[Discord.naja: $get[botUser.username] is online with $count[$get[commands]] slash and $count[$get[prefixes]] prefix commands.]
+  $elseif[$get[name] == "INTERACTION_CREATE" && $get[data.type] == 2]
+    $let[cmd;$item[$get[commands];$lower[$get[data.data.name]]]]
+    $if[$get[cmd] != nil]
+      $runCommand[$get[cmd];$contextOf[slash;$get[data]]]
+    $endif
+  $elseif[$get[name] == "MESSAGE_CREATE" && $count[$get[prefixes]] > 0]
+    $let[text;$get[data.content]]
+    $if[$get[text] != nil && $get[data.author.bot] != true && $startsWith[$get[text];$get[prefix]]]
+      $let[words;$split[$replace[$get[text];$get[prefix];]]]
+      $let[cmd;$item[$get[prefixes];$lower[$item[$get[words];1]]]]
+      $if[$get[cmd] != nil]
+        $runCommand[$get[cmd];$contextOf[prefix;$get[data]]]
+      $endif
+    $endif
+  $endif
+$endfunction
+
+$-- What a command's code reads ($username, $option[...] ...) and what it builds for its answer.
+$function[contextOf;kind;data]
+  $let[user;$get[data.author]]
+  $let[member;$get[data.member]]
+  $if[$get[kind] == "slash"]
+    $set[user;$get[data.user]]
+    $if[$get[member] != nil]
+      $set[user;$get[member.user]]
+    $endif
+  $endif
+  $let[options;$table[]]
+  $if[$get[kind] == "slash" && $get[data.data.options] != nil]
+    $each[o;$get[data.data.options]]
+      $insert[$get[options];$lower[$get[o.name]];$get[o.value]]
     $endeach
   $endif
+  $let[words;$list[]]
+  $let[rest;]
+  $if[$get[kind] == "prefix"]
+    $set[words;$split[$replace[$get[data.content];$get[prefix];]]]
+    $let[i;2]
+    $while[$get[i] <= $count[$get[words]]]
+      $set[rest;$trim[$get[rest] $item[$get[words];$get[i]]]]
+      $set[i;$get[i] + 1]
+    $endwhile
+  $endif
+  $return[$table[kind;$get[kind];data;$get[data];user;$get[user];member;$get[member];options;$get[options];words;$get[words];message;$get[rest];lines;$list[];embeds;$list[];hidden;false;stopped;false]]
 $endfunction
 
-$-- Runs a block's lines with its context, then sends what it said. $onlyIf stops it with STOP, which is no mistake.
-$function[runBlock;body;data]
-  $let[c;$table[event;$get[data];replies;$list[];private;no]]
+$-- Runs a command's code, then sends what it said. A mistake in the code is printed, and the person gets a short
+$-- note instead of Discord's "did not respond".
+$function[runCommand;cmd;ctx]
   $try
-    $call[body;$get[c]]
-  $catch[m]
-    $if[$find[$text[$get[m]];$get[STOP]] == nil]
-      $flush[$get[c]]
-      $error[$get[m]]
+    $call[cmd.body;$get[ctx]]
+  $catch[why]
+    $if[$get[ctx.stopped] != true]
+      $print[Discord.naja: the command $get[cmd.name] stopped with a mistake: $get[why]]
+      $set[ctx.lines;$list[Something went wrong in this command.]]
+      $set[ctx.embeds;$list[]]
+      $set[ctx.hidden;true]
     $endif
   $endtry
-  $flush[$get[c]]
+  $reply[$get[ctx]]
 $endfunction
 
-$function[flush;c]
-  $let[said;$get[c.replies]]
-  $if[$count[$get[said]] == 0]
-    $return[nil]
+$-- The answer as Discord wants it.
+$function[answerOf;ctx]
+  $let[a;$table[allowed_mentions;$table[parse;$list[users]]]]
+  $if[$count[$get[ctx.lines]] > 0]
+    $set[a.content;$join[$get[ctx.lines];\n]]
   $endif
-  $set[c.replies;$list[]]
-  $let[content;nil]
-  $let[out;nil]
-  $each[x;$get[said]]
-    $if[$type[$get[x]] == "table"]
-      $set[out;$get[x]]
-    $elseif[$get[content] == nil]
-      $set[content;$text[$get[x]]]
-    $else
-      $set[content;$join[$get[content];\n;$text[$get[x]]]]
+  $if[$count[$get[ctx.embeds]] > 0]
+    $set[a.embeds;$get[ctx.embeds]]
+  $endif
+  $return[$get[a]]
+$endfunction
+
+$function[reply;ctx]
+  $let[a;$answerOf[$get[ctx]]]
+  $let[said;$count[$get[ctx.lines]] + $count[$get[ctx.embeds]] > 0]
+  $let[got;nil]
+  $if[$get[ctx.kind] == "slash"]
+    $-- a slash command always gets its answer (within 3 seconds), or Discord says the bot did not respond
+    $if[$get[said] == false]
+      $set[a.content;Done.]
+      $set[ctx.hidden;true]
     $endif
-  $endeach
-  $if[$get[out] == nil]
-    $set[out;$table[]]
+    $if[$get[ctx.hidden] == true]
+      $set[a.flags;64]
+    $endif
+    $set[got;$rest.request[POST;/interactions/$get[ctx.data.id]/$get[ctx.data.token]/callback;$table[type;4;data;$get[a]]]]
+  $elseif[$get[said]]
+    $set[a.message_reference;$table[message_id;$get[ctx.data.id]]]
+    $set[got;$rest.request[POST;/channels/$get[ctx.data.channel_id]/messages;$get[a]]]
+  $else
+    $return
   $endif
-  $if[$get[content] != nil]
-    $insert[$get[out];content;$get[content]]
+  $if[$get[got.ok] != true]
+    $print[Discord.naja could not answer the $get[ctx.kind] command ($get[got.status]): $toJson[$get[got.data]]]
   $endif
-  $if[$get[c.private] == "yes"]
-    $insert[$get[out];private;true]
-  $endif
-  $call[events.reply;$get[c.event];$get[out]]
 $endfunction
 
-$-- The block that is running; a mistake outside one.
-$function[here;what]
-  $let[c;$context]
-  $if[$type[$get[c]] != "table"]
-    $error[\$$get[what] works inside a \$slash, \$prefix or \$event block.]
-  $endif
-  $return[$get[c]]
-$endfunction
+$-- ---- in a command's code: who and where ----------------------------------------------------------------------
 
-$-- In a block: says text, sent once when the block ends. Anywhere: $call[discord.reply;event;message] answers that event at once.
-$-- usage: $reply[text]
-$function[reply;to;message]
-  $if[$get[message] == nil && $type[$context] == "table"]
-    $add[$item[$context;replies];$get[to]]
-    $return[nil]
-  $endif
-  $return[$call[events.reply;$get[to];$get[message]]]
-$endfunction
-$-- Makes what the block says private: only the person who used the command sees it (slash commands and buttons).
-$function[ephemeral]
-  $let[c;$here[ephemeral]]
-  $set[c.private;yes]
-$endfunction
-$-- Goes on only when the condition holds; else says the message (if any, privately, as the Construct app did) and stops the block. What the block said before goes first, as it was.
-$function[onlyIf;condition;message]
-  $let[c;$here[onlyIf]]
-  $if[$get[condition] == true || $get[condition] == "true"]
-    $return[nil]
-  $endif
-  $if[$get[message] != nil && $text[$get[message]] != ""]
-    $flush[$get[c]]
-    $add[$get[c.replies];$get[message]]
-    $set[c.private;yes]
-  $endif
-  $error[$get[STOP]]
-$endfunction
-$-- The id of the button that was pressed ($event[button] blocks).
-$function[customID]
-  $let[c;$here[customID]]
-  $return[$get[c.event.id]]
-$endfunction
-$-- The emoji of a reaction ($event[reaction] blocks).
-$function[emoji]
-  $let[c;$here[emoji]]
-  $return[$get[c.event.emoji]]
-$endfunction
-
-$-- About the event.
-
-$-- The value given for a slash command's option, by its name ("" when it was left out).
-$function[option;name]
-  $let[c;$here[option]]
-  $if[$type[$get[c.event.options]] != "table"]
-    $return[""]
-  $endif
-  $let[v;$item[$get[c.event.options];$lower[$text[$get[name]]]]]
-  $if[$get[v] == nil]
-    $return[""]
-  $endif
-  $return[$get[v]]
-$endfunction
-$-- The id of the person who used the command or caused the event.
 $function[authorID]
-  $let[c;$here[authorID]]
-  $return[$get[c.event.user.id]]
+  $let[c;$context]
+  $return[$get[c.user.id]]
 $endfunction
-$-- A person's user name: the person of the event, or the id given.
-$function[username;id]
-  $return[$person[$get[id];name;username]]
+
+$function[username]
+  $let[c;$context]
+  $return[$get[c.user.username]]
 $endfunction
-$-- A person's name in this server (their nickname, or else their name).
-$function[displayName;id]
-  $return[$person[$get[id];nick;displayName]]
-$endfunction
-$-- A mention of a person (<@id>) that pings them in a message.
-$function[userMention;id]
-  $if[$get[id] == nil || $text[$get[id]] == ""]
-    $return[$person[$get[id];mention;userMention]]
+
+$-- The name shown in the server: the nickname, else the display name, else the username.
+$function[displayName]
+  $let[c;$context]
+  $if[$get[c.member.nick] != nil]
+    $return[$get[c.member.nick]]
   $endif
-  $return[$join[<@;$text[$get[id]];>]]
-$endfunction
-$-- The link to a person's avatar picture.
-$function[userAvatar;id]
-  $return[$person[$get[id];avatar;userAvatar]]
-$endfunction
-$function[person;id;what;asked]
-  $let[c;$here[$get[asked]]]
-  $let[p;$get[c.event.user]]
-  $if[$get[id] != nil && $text[$get[id]] != "" && $text[$get[id]] != $text[$get[p.id]]]
-    $set[p;$call[events.user;$get[id];$get[c.event]]]
+  $if[$get[c.user.global_name] != nil]
+    $return[$get[c.user.global_name]]
   $endif
-  $if[$type[$get[p]] != "table"]
-    $return[""]
-  $endif
-  $return[$item[$get[p];$get[what]]]
+  $return[$get[c.user.username]]
 $endfunction
-$-- The name of the server of the event ("" in a private message).
-$function[serverName]
-  $let[c;$here[serverName]]
-  $if[$type[$get[c.event.server]] != "table"]
-    $return[""]
+
+$function[avatar]
+  $let[c;$context]
+  $if[$get[c.user.avatar] == nil]
+    $return[https://cdn.discordapp.com/embed/avatars/0.png]
   $endif
-  $return[$get[c.event.server.name]]
+  $return[https://cdn.discordapp.com/avatars/$get[c.user.id]/$get[c.user.avatar].png]
 $endfunction
-$-- The id of the server of the event ("" in a private message).
-$function[guildID]
-  $let[c;$here[guildID]]
-  $if[$type[$get[c.event.server]] != "table"]
-    $return[""]
-  $endif
-  $return[$get[c.event.server.id]]
+
+$function[isBot]
+  $let[c;$context]
+  $return[$get[c.user.bot] == true]
 $endfunction
-$-- The id of the channel of the event.
+
+$function[serverID]
+  $let[c;$context]
+  $return[$get[c.data.guild_id]]
+$endfunction
+
 $function[channelID]
-  $let[c;$here[channelID]]
-  $return[$get[c.event.channel.id]]
+  $let[c;$context]
+  $return[$get[c.data.channel_id]]
 $endfunction
-$-- The name of the channel of the event.
-$function[channelName]
-  $let[c;$here[channelName]]
-  $return[$get[c.event.channel.name]]
+
+$function[messageID]
+  $let[c;$context]
+  $return[$get[c.data.id]]
 $endfunction
-$-- The name of the command that is running.
+
 $function[commandName]
-  $let[c;$here[commandName]]
-  $if[$get[c.event.name] != nil]
-    $return[$get[c.event.name]]
+  $let[c;$context]
+  $if[$get[c.kind] == "slash"]
+    $return[$get[c.data.data.name]]
   $endif
-  $return[$get[c.event.command]]
-$endfunction
-$-- A prefix command's words after the command: all of them, or word n (1 = first).
-$function[message;n]
-  $let[c;$here[message]]
-  $let[words;$get[c.event.args]]
-  $if[$type[$get[words]] != "list"]
-    $return[""]
-  $endif
-  $if[$get[n] != nil]
-    $let[w;$item[$get[words];$number[$get[n]]]]
-    $if[$get[w] == nil]
-      $return[""]
-    $endif
-    $return[$get[w]]
-  $endif
-  $let[all;""]
-  $each[w;$get[words]]
-    $if[$get[all] == ""]
-      $set[all;$get[w]]
-    $else
-      $set[all;$get[all] $get[w]]
-    $endif
-  $endeach
-  $return[$get[all]]
-$endfunction
-$-- How many words came after a prefix command.
-$function[argCount]
-  $let[c;$here[argCount]]
-  $if[$type[$get[c.event.args]] != "list"]
-    $return[0]
-  $endif
-  $return[$count[$get[c.event.args]]]
+  $return[$lower[$item[$get[c.words];1]]]
 $endfunction
 
-$-- Variables, kept per member (a person in this server), user (a person anywhere), server or the whole bot.
-$-- An unset variable is 0, or the default given.
-$function[varWhere;user;asked]
-  $let[c;$here[$get[asked]]]
-  $if[$get[user] == nil || $text[$get[user]] == ""]
-    $return[$get[c.event]]
-  $endif
-  $return[$table[ref;$get[c.event.ref];user;$text[$get[user]]]]
-$endfunction
-$-- A variable kept for a member (a person in this server): the person of the event, or the id given. An unset one is 0, or the default given.
-$function[getMemberVar;name;user;default]
-  $return[$getVar[member;$get[name];$varWhere[$get[user];getMemberVar];$default0[$get[default]]]]
-$endfunction
-$-- Keeps a variable for a member (a person in this server): the person of the event, or the id given.
-$function[setMemberVar;name;value;user]
-  $setVar[member;$get[name];$get[value];$varWhere[$get[user];setMemberVar]]
-$endfunction
-$-- A variable kept for a person in every server: the person of the event, or the id given. An unset one is 0, or the default given.
-$function[getUserVar;name;user;default]
-  $return[$getVar[user;$get[name];$varWhere[$get[user];getUserVar];$default0[$get[default]]]]
-$endfunction
-$-- Keeps a variable for a person in every server.
-$function[setUserVar;name;value;user]
-  $setVar[user;$get[name];$get[value];$varWhere[$get[user];setUserVar]]
-$endfunction
-$-- A variable kept for this server. An unset one is 0, or the default given.
-$function[getServerVar;name;default]
-  $return[$getVar[server;$get[name];$varWhere[nil;getServerVar];$default0[$get[default]]]]
-$endfunction
-$-- Keeps a variable for this server.
-$function[setServerVar;name;value]
-  $setVar[server;$get[name];$get[value];$varWhere[nil;setServerVar]]
-$endfunction
-$-- A variable kept for the whole bot. An unset one is 0, or the default given.
-$function[getGlobalVar;name;default]
-  $return[$getVar[global;$get[name];nil;$default0[$get[default]]]]
-$endfunction
-$-- Keeps a variable for the whole bot.
-$function[setGlobalVar;name;value]
-  $setVar[global;$get[name];$get[value]]
-$endfunction
-$function[default0;x]
-  $if[$get[x] == nil]
-    $return[0]
-  $endif
-  $return[$get[x]]
+$-- A slash command's option ($option[amount]); nil when it was left out.
+$function[option;name]
+  $let[c;$context]
+  $return[$item[$get[c.options];$lower[$get[name]]]]
 $endfunction
 
-$-- Inside a block, what it has said so far goes out before it does something else (a reaction comes after the reply, as before).
-$function[settle]
-  $if[$type[$context] == "table"]
-    $flush[$context]
-  $endif
+$-- A prefix command's words after its name: $message is all of them, $word[1] the first.
+$function[message]
+  $let[c;$context]
+  $return[$get[c.message]]
 $endfunction
-$-- The bot's own name and id.
 
-$-- The bot's own name.
+$function[word;n]
+  $let[c;$context]
+  $return[$item[$get[c.words];$get[n] + 1]]
+$endfunction
+
+$function[wordCount]
+  $let[c;$context]
+  $return[$count[$get[c.words]] - 1]
+$endfunction
+
 $function[botName]
-  $return[$item[$bot;name]]
+  $return[$get[botUser.username]]
 $endfunction
-$-- The bot's own id.
+
 $function[botID]
-  $return[$item[$bot;id]]
+  $return[$get[botUser.id]]
+$endfunction
+
+$-- Seconds since $botStart.
+$function[uptime]
+  $return[$now - $get[startedAt]]
+$endfunction
+
+$-- ---- in a command's code: the answer ---------------------------------------------------------------------------
+
+$-- A line of the answer.
+$function[say;text]
+  $let[c;$context]
+  $push[$get[c.lines];$get[text]]
+$endfunction
+
+$-- Only the person who used the slash command sees the answer.
+$function[hidden]
+  $let[c;$context]
+  $set[c.hidden;true]
+$endfunction
+
+$-- The embed being written (a new one when there is none yet).
+$function[embedNow]
+  $let[c;$context]
+  $if[$count[$get[c.embeds]] == 0]
+    $push[$get[c.embeds];$table[]]
+  $endif
+  $return[$item[$get[c.embeds];-1]]
+$endfunction
+
+$function[nextEmbed]
+  $let[c;$context]
+  $push[$get[c.embeds];$table[]]
+$endfunction
+
+$function[embedTitle;text]
+  $let[e;$embedNow]
+  $set[e.title;$get[text]]
+$endfunction
+
+$function[embedText;text]
+  $let[e;$embedNow]
+  $set[e.description;$get[text]]
+$endfunction
+
+$function[embedFooter;text]
+  $let[e;$embedNow]
+  $set[e.footer;$table[text;$get[text]]]
+$endfunction
+
+$function[embedImage;url]
+  $let[e;$embedNow]
+  $set[e.image;$table[url;$get[url]]]
+$endfunction
+
+$function[embedThumbnail;url]
+  $let[e;$embedNow]
+  $set[e.thumbnail;$table[url;$get[url]]]
+$endfunction
+
+$-- $embedField[name;value] or $embedField[name;value;inline] for fields side by side.
+$function[embedField;name;value;inline]
+  $let[e;$embedNow]
+  $if[$get[e.fields] == nil]
+    $set[e.fields;$list[]]
+  $endif
+  $push[$get[e.fields];$table[name;$get[name];value;$get[value];inline;$get[inline] == "inline"]]
+$endfunction
+
+$-- A colour as #5a3fd4 (or 5a3fd4).
+$function[colourOf;hex]
+  $let[digits;$split[0123456789abcdef;]]
+  $let[n;0]
+  $each[ch;$split[$replace[$lower[$get[hex]];#;];]]
+    $let[at;0]
+    $let[i;1]
+    $each[d;$get[digits]]
+      $if[$get[d] == $get[ch]]
+        $set[at;$get[i]]
+      $endif
+      $set[i;$get[i] + 1]
+    $endeach
+    $if[$get[at] == 0]
+      $error[$embedColour takes a colour like #5a3fd4, not $get[hex].]
+    $endif
+    $set[n;$get[n] * 16 + $get[at] - 1]
+  $endeach
+  $return[$get[n]]
+$endfunction
+
+$function[embedColour;hex]
+  $let[e;$embedNow]
+  $set[e.color;$colourOf[$get[hex]]]
+$endfunction
+
+$-- ---- in a command's code: guards --------------------------------------------------------------------------------
+
+$-- Goes on only when the check is true; otherwise answers with the message (only to that person) and stops.
+$function[onlyIf;check;why]
+  $if[$get[check] != true]
+    $let[c;$context]
+    $set[c.stopped;true]
+    $set[c.lines;$list[$get[why]]]
+    $set[c.embeds;$list[]]
+    $set[c.hidden;true]
+    $error[stopped by onlyIf]
+  $endif
+$endfunction
+
+$-- Ends the command here; what it said so far is sent.
+$function[stop]
+  $let[c;$context]
+  $set[c.stopped;true]
+  $error[stopped by stop]
 $endfunction

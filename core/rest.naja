@@ -1,0 +1,105 @@
+$-- Discord.naja's calls to Discord's REST API, all in Najova ($fetch).
+$--   $rest.setToken[token]                  the bot token for every call
+$--   $rest.request[method;path;body]        one call: gives a table with ok, status and data (the answer as a value)
+$-- Rate limits (owner 2026-12-17, "All Najova, tested hard"): each answer says how many calls are left in its bucket and
+$-- when the bucket fills again; a call waits when its bucket is empty instead of being refused. A 429 answer is waited
+$-- out and tried again (three times at most), and a global limit holds every call until it ends. Discord bans an IP for
+$-- an hour after 10,000 refused calls in 10 minutes, so this never sends a call it knows will be refused.
+$private[token;api;routes;buckets;globalUntil;waitFor;routeOf]
+
+$let[api;https://discord.com/api/v10]
+$if[$env[DISCORD_NAJA_API] != nil]
+  $set[api;$env[DISCORD_NAJA_API]]
+$endif
+$let[token;nil]
+$-- the bucket each route was told it is in, and each bucket's calls left and when it fills again ($now seconds)
+$let[routes;$table[]]
+$let[buckets;$table[]]
+$let[globalUntil;0]
+
+$function[setToken;newToken]
+  $set[token;$get[newToken]]
+$endfunction
+
+$-- A route as Discord counts it: the method and path, with the ids in it left out except the channel, server and
+$-- webhook ones (Discord gives each of those its own bucket).
+$function[routeOf;method;path]
+  $let[parts;$split[$get[path];/]]
+  $let[out;$get[method]]
+  $let[before;]
+  $each[p;$get[parts]]
+    $if[$number[$get[p]] != nil && $contains[$list[channels;guilds;webhooks];$get[before]] == false]
+      $set[out;$get[out]/id]
+    $else
+      $set[out;$get[out]/$get[p]]
+    $endif
+    $set[before;$get[p]]
+  $endeach
+  $return[$get[out]]
+$endfunction
+
+$-- Waits until a time ($now seconds) has passed.
+$function[waitFor;until]
+  $let[left;$get[until] - $now]
+  $if[$get[left] > 0]
+    $wait[$get[left]]
+  $endif
+$endfunction
+
+$-- One call to Discord. body: a table or list (sent as JSON), or nil.
+$function[request;method;path;body]
+  $let[route;$routeOf[$get[method];$get[path]]]
+  $let[tries;0]
+  $while[true]
+    $set[tries;$get[tries] + 1]
+    $waitFor[$get[globalUntil]]
+    $let[bucket;$item[$get[routes];$get[route]]]
+    $if[$get[bucket] != nil]
+      $let[b;$item[$get[buckets];$get[bucket]]]
+      $if[$get[b] != nil && $get[b.left] <= 0]
+        $waitFor[$get[b.fillsAt]]
+      $endif
+    $endif
+    $let[headers;$table[Authorization;Bot $get[token];User-Agent;DiscordBot (https://najova.com, 0.1)]]
+    $let[options;$table[method;$get[method];headers;$get[headers]]]
+    $if[$get[body] != nil]
+      $insert[$get[headers];Content-Type;application/json]
+      $set[options.body;$toJson[$get[body]]]
+    $endif
+    $let[got;$fetch[$get[api]$get[path];$get[options]]]
+    $let[h;$get[got.headers]]
+    $let[data;nil]
+    $if[$get[got.text] != nil && $get[got.text] != ""]
+      $try
+        $set[data;$fromJson[$get[got.text]]]
+      $catch[why]
+        $set[data;$get[got.text]]
+      $endtry
+    $endif
+    $-- what this answer says about its bucket
+    $let[name;$item[$get[h];x-ratelimit-bucket]]
+    $if[$get[name] != nil]
+      $insert[$get[routes];$get[route];$get[name]]
+      $let[left;$number[$item[$get[h];x-ratelimit-remaining]]]
+      $let[after;$number[$item[$get[h];x-ratelimit-reset-after]]]
+      $if[$get[left] != nil && $get[after] != nil]
+        $insert[$get[buckets];$get[name];$table[left;$get[left];fillsAt;$now + $get[after]]]
+      $endif
+    $endif
+    $if[$get[got.status] != 429]
+      $return[$table[ok;$get[got.ok];status;$get[got.status];data;$get[data]]]
+    $endif
+    $-- refused: wait as long as Discord says, then try again
+    $let[wait;1]
+    $if[$get[data] != nil && $item[$get[data];retry_after] != nil]
+      $set[wait;$item[$get[data];retry_after]]
+    $endif
+    $if[$item[$get[h];x-ratelimit-global] == true || $item[$get[h];x-ratelimit-global] == "true" || ($get[data] != nil && $item[$get[data];global] == true)]
+      $set[globalUntil;$now + $get[wait]]
+    $endif
+    $if[$get[tries] >= 3]
+      $return[$table[ok;false;status;429;data;$get[data]]]
+    $endif
+    $wait[$get[wait]]
+  $endwhile
+$endfunction

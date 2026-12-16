@@ -1,0 +1,13 @@
+id: "discord"
+name: "discord"
+title: "Discord.naja"
+version: "0.1.0"
+description: "Discord bots in Najova: one file per command, read top to bottom, with nothing else to install."
+licence: "Apache-2.0"
+entry: "main.naja"
+najova: "1.0"
+needs:
+> "network"
+blocks:
+  slash: "option choice"
+  prefix: "alias"

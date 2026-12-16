@@ -1,0 +1,139 @@
+// Copyright (c) 2026 MENZEEKO. Licensed under the Apache License 2.0 (see LICENSE).
+// Discord.naja 0.1 from end to end against a fake Discord: a fake gateway sends READY, a slash command and prefix
+// messages; a fake REST server records what the bot sends back and answers with rate-limit headers (one call is
+// refused with a 429 to check the bot waits and tries again).
+// The test project switches the extension on in config.NAIL, as njim init --focused(discord) does, so its command
+// files have no $use and no closing line.
+//   NAJA=<a Workbench naja.exe> node check/bot-tests.mjs
+import { WebSocketServer } from "ws";
+import { spawn } from "node:child_process";
+import http from "node:http";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
+const ext = path.resolve(here, "..");
+const naja = process.env.NAJA || "naja";
+
+// ---- the fake REST API -----------------------------------------------------------------------------------------
+const calls = [];
+let refusedOnce = false;
+const rest = http.createServer((req, res) => {
+	let body = "";
+	req.on("data", (d) => (body += d));
+	req.on("end", () => {
+		const call = { method: req.method, path: req.url, auth: req.headers.authorization, type: req.headers["content-type"], body: body ? JSON.parse(body) : null, at: Date.now() };
+		// the first answer to a prefix command is refused once: the bot must wait retry_after and send it again
+		if (!refusedOnce && req.url.includes("/messages")) {
+			refusedOnce = true;
+			call.refused = true;
+			calls.push(call);
+			res.writeHead(429, { "content-type": "application/json", "x-ratelimit-bucket": "msgs", "x-ratelimit-remaining": "0", "x-ratelimit-reset-after": "0.4" });
+			return res.end(JSON.stringify({ message: "You are being rate limited.", retry_after: 0.4, global: false }));
+		}
+		calls.push(call);
+		res.writeHead(req.method === "PUT" ? 200 : 204, { "content-type": "application/json", "x-ratelimit-bucket": "b-" + req.method, "x-ratelimit-remaining": "4", "x-ratelimit-reset-after": "1" });
+		res.end(req.method === "PUT" ? JSON.stringify(call.body) : "");
+	});
+});
+await new Promise((r) => rest.listen(0, "127.0.0.1", r));
+const restPort = rest.address().port;
+
+// ---- the fake gateway ------------------------------------------------------------------------------------------
+const user = { id: "111", username: "sam", global_name: "Sam", avatar: null };
+const wss = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+await new Promise((r) => wss.on("listening", r));
+let identify = null;
+wss.on("connection", (ws) => {
+	const say = (o) => ws.readyState === 1 && ws.send(JSON.stringify(o));
+	say({ op: 10, d: { heartbeat_interval: 30000 } });
+	let s = 0;
+	const event = (t, d) => say({ op: 0, t, s: ++s, d });
+	ws.on("message", (m) => {
+		const msg = JSON.parse(m);
+		if (msg.op === 1) say({ op: 11 });
+		if (msg.op !== 2) return;
+		identify = msg.d;
+		event("READY", { v: 10, session_id: "s1", resume_gateway_url: `ws://127.0.0.1:${wss.address().port}`, user: { id: "999", username: "TestBot", bot: true }, application: { id: "555" } });
+		setTimeout(() => event("INTERACTION_CREATE", { id: "i1", token: "itok", type: 2, guild_id: "g1", channel_id: "c1", member: { nick: null, user }, data: { name: "give", options: [{ name: "member", type: 6, value: "222" }, { name: "amount", type: 4, value: 5 }] } }), 400);
+		setTimeout(() => event("INTERACTION_CREATE", { id: "i2", token: "itok2", type: 2, guild_id: "g1", channel_id: "c1", member: { nick: "Sammy", user }, data: { name: "give", options: [{ name: "member", type: 6, value: "222" }, { name: "amount", type: 4, value: 0 }] } }), 700);
+		setTimeout(() => event("MESSAGE_CREATE", { id: "m1", channel_id: "c1", guild_id: "g1", content: "!p hello there", author: user, member: { nick: null } }), 1000);
+		setTimeout(() => event("MESSAGE_CREATE", { id: "m2", channel_id: "c1", guild_id: "g1", content: "!ping", author: { id: "333", username: "otherbot", bot: true } }), 1300);
+		setTimeout(() => event("INTERACTION_CREATE", { id: "i3", token: "itok3", type: 2, guild_id: "g1", channel_id: "c1", member: { user }, data: { name: "broken", options: [] } }), 1600);
+	});
+});
+const gwPort = wss.address().port;
+
+// ---- the test bot ----------------------------------------------------------------------------------------------
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dnaja-bot-"));
+const mod = path.join(dir, "modules", "discord");
+fs.mkdirSync(mod, { recursive: true });
+for (const f of ["main.naja", "extension.nail", "core"]) fs.cpSync(path.join(ext, f), path.join(mod, f), { recursive: true });
+fs.writeFileSync(path.join(dir, "config.NAIL"), 'name: "testbot"\nmain: "main.naja"\nextensions:\n  discord: on\n');
+fs.writeFileSync(path.join(dir, "main.naja"), "$botStart[$env[DISCORD_TOKEN];g1]\n$after[2.8]\n  $exit\n$endafter\n");
+fs.mkdirSync(path.join(dir, "commands"));
+fs.writeFileSync(path.join(dir, "commands", "give.naja"), `$slash[give;Give coins to a member]
+$option[member;user;Who gets them]
+$option[amount;whole;How many]
+$onlyIf[$option[amount] > 0;You can only give more than 0 coins.]
+$embedTitle[Coins sent]
+$embedText[<@$option[member]> got $option[amount] coins from $displayName.]
+$embedColour[#5a3fd4]
+$embedField[Given by;$username;inline]
+`);
+fs.writeFileSync(path.join(dir, "commands", "ping.naja"), `$prefix[ping]
+$alias[p]
+$say[Pong! You said: $message]
+$say[First word: $word[1], $wordCount words.]
+`);
+fs.writeFileSync(path.join(dir, "commands", "broken.naja"), `$slash[broken;Always fails]
+$say[$item[$list[1];5] + 1]
+`);
+
+const out = await new Promise((done) => {
+	const p = spawn(naja, ["run", "main.naja"], { cwd: dir, env: { ...process.env, DISCORD_TOKEN: "test-token", DISCORD_NAJA_GATEWAY: `ws://127.0.0.1:${gwPort}`, DISCORD_NAJA_API: `http://127.0.0.1:${restPort}` } });
+	let text = "";
+	p.stdout.on("data", (d) => (text += d));
+	p.stderr.on("data", (d) => (text += d));
+	const kill = setTimeout(() => p.kill(), 15000);
+	p.on("close", () => (clearTimeout(kill), done(text)));
+});
+wss.close();
+rest.close();
+
+// ---- what must have happened ----------------------------------------------------------------------------------
+const find = (pred) => calls.find(pred);
+const checks = [];
+const check = (name, ok, extra = "") => checks.push([name, !!ok, extra]);
+const put = find((c) => c.method === "PUT");
+check("logs in with the token and server + message intents", identify && identify.token === "test-token" && (identify.intents & 513) === 513 && (identify.intents & 32768) === 32768, JSON.stringify(identify && identify.intents));
+check("says it is online", out.includes("TestBot is online with 2 slash and 2 prefix commands"));
+check("puts the slash commands on the test server", put && put.path === "/applications/555/guilds/g1/commands" && put.body.length === 2, put && put.path);
+const give = put && put.body.find((c) => c.name === "give");
+check("/give has its two options with Discord's types", give && give.options.length === 2 && give.options[0].type === 6 && give.options[1].type === 4 && give.options[1].required === true);
+check("sends the bot token on every call", calls.length > 0 && calls.every((c) => c.auth === "Bot test-token"));
+const g1 = find((c) => c.path === "/interactions/i1/itok/callback");
+const e = g1 && g1.body.data.embeds && g1.body.data.embeds[0];
+check("/give answers with its embed", e && e.title === "Coins sent" && e.description === "<@222> got 5 coins from Sam." && e.color === 0x5a3fd4 && e.fields[0].name === "Given by" && e.fields[0].value === "sam" && e.fields[0].inline === true, JSON.stringify(g1 && g1.body));
+check("the answer is JSON with type 4", g1 && g1.type === "application/json" && g1.body.type === 4);
+const g2 = find((c) => c.path === "/interactions/i2/itok2/callback");
+check("$onlyIf answers only to that person and stops", g2 && g2.body.data.content === "You can only give more than 0 coins." && g2.body.data.flags === 64 && !g2.body.data.embeds, JSON.stringify(g2 && g2.body));
+const pings = calls.filter((c) => c.path === "/channels/c1/messages");
+check("a refused call (429) is waited out and sent again", pings.length === 2 && pings[0].refused && pings[1].at - pings[0].at >= 350, pings.map((c) => c.at).join(","));
+const ping = pings[1];
+check("!p (an alias) answers with $message and $word", ping && ping.body.content === "Pong! You said: hello there\nFirst word: hello, 2 words." && ping.body.message_reference.message_id === "m1", JSON.stringify(ping && ping.body));
+check("another bot's message is not answered", !find((c) => c.body && c.body.message_reference && c.body.message_reference.message_id === "m2"));
+const b = find((c) => c.path === "/interactions/i3/itok3/callback");
+check("a command with a mistake still answers, only to that person", b && b.body.data.content === "Something went wrong in this command." && b.body.data.flags === 64, JSON.stringify(b && b.body));
+check("and the mistake is printed for the bot maker", out.includes("the command broken stopped with a mistake"));
+
+let failed = 0;
+for (const [name, ok, extra] of checks) {
+	if (!ok) failed++;
+	console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok || !extra ? "" : `  (${extra})`}`);
+}
+if (failed) console.log("--- bot output:\n" + out);
+console.log(`${checks.length - failed} of ${checks.length} passed`);
+fs.rmSync(dir, { recursive: true, force: true });
+process.exit(failed ? 1 : 0);
