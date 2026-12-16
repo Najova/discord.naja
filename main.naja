@@ -11,7 +11,7 @@ $--
 $-- What a command says is sent when its file ends. Each file in the project's commands/ folder is loaded by $botStart.
 $use[core/gateway;gateway]
 $use[core/rest;rest]
-$private[commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp;vars;defaults;varsFile;loadVars;saveVars;defaultOf;whoseVar;buttons;cooldowns;guilds;isAdmin;styleOf;events;eventOf;runEvents;handle;permsOf;permBit;channels;guildOf;dmChannel;menus;forms;act]
+$private[commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp;vars;defaults;varsFile;loadVars;saveVars;defaultOf;whoseVar;buttons;cooldowns;guilds;isAdmin;styleOf;events;eventOf;runEvents;handle;permsOf;permBit;channels;guildOf;dmChannel;menus;forms;act;packagesOn;config]
 
 $-- name -> the command: name, about, options (slash) and its body
 $let[commands;$table[]]
@@ -19,6 +19,7 @@ $let[prefixes;$table[]]
 $let[buttons;$table[]]
 $let[menus;$table[]]
 $let[forms;$table[]]
+$let[config;$table[]]
 $-- event name -> list of files for it
 $let[events;$table[]]
 $-- "command:user" -> when it can be used again ($now seconds); guilds: server ID -> its roles and owner, for prefix commands
@@ -31,7 +32,7 @@ $let[testServer;nil]
 $let[prefix;!]
 $let[startedAt;0]
 $-- bot variables: kept in varsFile between runs; their names and first values come from config.NAIL variables:
-$let[vars;$table[bot;$table[];users;$table[];servers;$table[]]]
+$let[vars;$table[bot;$table[];users;$table[];servers;$table[];members;$table[]]]
 $let[defaults;$table[]]
 $let[varsFile;.discord-naja/vars.json]
 
@@ -162,15 +163,45 @@ $-- ---- starting the bot ------------------------------------------------------
 $-- Loads every command file: in commands/, or in the folders Najova IDE makes for each kind (slash/, prefix/ ...).
 $-- What a file is comes from its first line, so any of these folders can hold any kind.
 $function[loadCommands]
-  $each[folder;$list[commands;slash;prefix;buttons;menus;forms;events]]
-    $if[$isFolder[$get[folder]]]
-      $each[f;$files[$get[folder]]]
-        $if[$endsWith[$lower[$get[f]];.naja]]
-          $use[$get[folder]/$replace[$get[f];.naja;];command]
-        $endif
-      $endeach
+  $let[roots;$list[]]
+  $push[$get[roots];""]
+  $each[name;$packagesOn]
+    $push[$get[roots];packages/$get[name]/]
+  $endeach
+  $each[root;$get[roots]]
+    $each[kind;$list[commands;slash;prefix;buttons;menus;forms;events]]
+      $let[folder;$get[root]$get[kind]]
+      $if[$isFolder[$get[folder]]]
+        $each[f;$files[$get[folder]]]
+          $if[$endsWith[$lower[$get[f]];.naja]]
+            $use[$get[folder]/$replace[$get[f];.naja;];command]
+          $endif
+        $endeach
+      $endif
+    $endeach
+  $endeach
+$endfunction
+
+$-- The packages switched on in config.NAIL (extensions: discord: packages: xp: on), each a name like xp.
+$function[packagesOn]
+  $let[on;$list[]]
+  $if[$get[config.extensions] == nil]
+    $return[$get[on]]
+  $endif
+  $let[d;$get[config.extensions.discord]]
+  $if[$type[$get[d]] != "table"]
+    $return[$get[on]]
+  $endif
+  $if[$get[d.packages] == nil]
+    $return[$get[on]]
+  $endif
+  $each[name;$keys[$get[d.packages]]]
+    $let[v;$lower[$text[$item[$get[d.packages];$get[name]]]]]
+    $if[$get[v] == "on" || $get[v] == "true" || $get[v] == "yes"]
+      $push[$get[on];$get[name]]
     $endif
   $endeach
+  $return[$get[on]]
 $endfunction
 
 $-- $botStart[token] or $botStart[token;test server ID]: loads the commands, logs in and keeps the bot online.
@@ -959,9 +990,11 @@ $-- ---- bot variables ---------------------------------------------------------
 $-- The names and first values from config.NAIL (variables: with name: value lines), then what was saved last run.
 $function[loadVars]
   $try
-    $let[config;$fromNail[$readFile[config.NAIL]]]
+    $set[config;$fromNail[$readFile[config.NAIL]]]
     $if[$get[config.variables] != nil]
-      $set[defaults;$get[config.variables]]
+      $each[name;$keys[$get[config.variables]]]
+        $insert[$get[defaults];$get[name];$item[$get[config.variables];$get[name]]]
+      $endeach
     $endif
     $-- discord: prefix: "?" changes the prefix (! when there is none)
     $if[$get[config.discord] != nil]
@@ -973,13 +1006,36 @@ $function[loadVars]
   $endtry
   $try
     $let[saved;$fromJson[$readFile[$get[varsFile]]]]
-    $each[part;$list[bot;users;servers]]
+    $each[part;$list[bot;users;servers;members]]
       $if[$item[$get[saved];$get[part]] != nil]
         $insert[$get[vars];$get[part];$item[$get[saved];$get[part]]]
       $endif
     $endeach
   $catch[why]
   $endtry
+$endfunction
+
+$-- For packages: a variable's first value when config.NAIL does not give one, like $varDefault[xp;0].
+$function[varDefault;name;value]
+  $if[$contains[$get[defaults];$get[name]] == false]
+    $insert[$get[defaults];$get[name];$get[value]]
+  $endif
+$endfunction
+
+$-- A part of config.NAIL's discord: settings, like $botSetting[xp] for discord: xp: (nil when it is not there).
+$function[botSetting;name]
+  $if[$get[config.discord] == nil]
+    $return[nil]
+  $endif
+  $if[$type[$get[config.discord]] != "table"]
+    $return[nil]
+  $endif
+  $return[$item[$get[config.discord];$get[name]]]
+$endfunction
+
+$-- The prefix for prefix commands (! unless config.NAIL sets another).
+$function[botPrefix]
+  $return[$get[prefix]]
 $endfunction
 
 $function[saveVars]
@@ -1051,6 +1107,34 @@ $function[resetUserVar;name]
   $saveVars
 $endfunction
 
+$-- A member's variable: one user in one server (the person and server of the command, unless IDs are given).
+$function[getMemberVar;name;userID;serverID]
+  $let[first;$defaultOf[$get[name]]]
+  $if[$get[userID] == nil || $get[userID] == ""]
+    $set[userID;$authorID]
+  $endif
+  $if[$get[serverID] == nil || $get[serverID] == ""]
+    $set[serverID;$serverID]
+  $endif
+  $let[v;$item[$whoseVar[members;$get[serverID]:$get[userID]];$get[name]]]
+  $if[$get[v] == nil]
+    $return[$get[first]]
+  $endif
+  $return[$get[v]]
+$endfunction
+
+$function[setMemberVar;name;value;userID;serverID]
+  $defaultOf[$get[name]]
+  $if[$get[userID] == nil || $get[userID] == ""]
+    $set[userID;$authorID]
+  $endif
+  $if[$get[serverID] == nil || $get[serverID] == ""]
+    $set[serverID;$serverID]
+  $endif
+  $insert[$whoseVar[members;$get[serverID]:$get[userID]];$get[name];$get[value]]
+  $saveVars
+$endfunction
+
 $-- A server's variable: this server, or the server ID given.
 $function[getServerVar;name;serverID]
   $let[first;$defaultOf[$get[name]]]
@@ -1075,13 +1159,19 @@ $endfunction
 
 $-- ---- in a command's code: guards --------------------------------------------------------------------------------
 
-$-- Goes on only when the check is true; otherwise answers with the message (only to that person) and stops.
+$-- Goes on only when the check is true; otherwise it stops, and the message (if one is given) goes only to them.
 $function[onlyIf;check;why]
   $if[$get[check] != true]
     $let[c;$context]
     $set[c.stopped;true]
-    $set[c.lines;$list[$get[why]]]
+    $-- with no message it stops without a word
+    $set[c.lines;$list[]]
+    $if[$get[why] != nil && $get[why] != ""]
+      $set[c.lines;$list[$get[why]]]
+    $endif
     $set[c.embeds;$list[]]
+    $set[c.buttons;$list[]]
+    $set[c.menus;$list[]]
     $set[c.hidden;true]
     $error[stopped by onlyIf]
   $endif

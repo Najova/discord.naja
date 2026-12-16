@@ -92,6 +92,9 @@ wss.on("connection", (ws) => {
 		setTimeout(() => event("INTERACTION_CREATE", { id: "md1", token: "mdtok1", type: 2, guild_id: "g1", channel_id: "c1", member: { user }, data: { name: "mod", options: [{ name: "member", type: 6, value: "222" }] } }), 4300);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "md2", token: "mdtok2", type: 2, guild_id: "g1", channel_id: "c1", member: { user }, data: { name: "mod", options: [{ name: "member", type: 6, value: "666" }] } }), 4400);
 		setTimeout(() => event("MESSAGE_CREATE", { id: "m8", channel_id: "c1", guild_id: "g1", content: "?clean", author: user, member: {} }), 4500);
+		setTimeout(() => event("MESSAGE_CREATE", { id: "x9", channel_id: "c1", guild_id: "g1", content: "hello all", author: { id: "333", username: "lee" }, member: {} }), 4600);
+		setTimeout(() => event("MESSAGE_CREATE", { id: "x10", channel_id: "c1", guild_id: "g1", content: "hello again", author: { id: "333", username: "lee" }, member: {} }), 4650);
+		setTimeout(() => event("INTERACTION_CREATE", { id: "rk1", token: "rktok", type: 2, guild_id: "g1", channel_id: "c1", member: { user }, data: { name: "rank", options: [{ name: "member", type: 6, value: "333" }] } }), 4800);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "i3", token: "itok3", type: 2, guild_id: "g1", channel_id: "c1", member: { user }, data: { name: "broken", options: [] } }), 1600);
 	});
 });
@@ -102,7 +105,11 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dnaja-bot-"));
 const mod = path.join(dir, "modules", "discord");
 fs.mkdirSync(mod, { recursive: true });
 for (const f of ["main.naja", "extension.nail", "core"]) fs.cpSync(path.join(ext, f), path.join(mod, f), { recursive: true });
-fs.writeFileSync(path.join(dir, "config.NAIL"), 'name: "testbot"\nmain: "main.naja"\nextensions:\n  discord: on\nvariables:\n  coins: 10\ndiscord:\n  prefix: "?"\n');
+// The xp package (discord.naja-packages, next to this repo, or DISCORD_NAJA_PACKAGES) is switched on when it is there.
+const pkgs = process.env.DISCORD_NAJA_PACKAGES || path.join(ext, "..", "discord.naja-packages");
+const withXp = fs.existsSync(path.join(pkgs, "xp", "extension.nail"));
+if (withXp) fs.cpSync(path.join(pkgs, "xp"), path.join(dir, "packages", "xp"), { recursive: true });
+fs.writeFileSync(path.join(dir, "config.NAIL"), 'name: "testbot"\nmain: "main.naja"\nextensions:\n  discord:' + (withXp ? '\n    packages:\n      xp: on' : ' on') + '\nvariables:\n  coins: 10\ndiscord:\n  prefix: "?"\n' + (withXp ? '  xp:\n    min: 150\n    max: 150\n    wait: 30\n    announce: "<@{user}> is now level {level}!"\n    rewards:\n      1: "r-lvl1"\n' : ''));
 fs.writeFileSync(path.join(dir, "main.naja"), "$botStart[$env[DISCORD_TOKEN];g1]\n$after[5.9]\n  $exit\n$endafter\n");
 fs.mkdirSync(path.join(dir, "commands"));
 fs.writeFileSync(path.join(dir, "commands", "give.naja"), `$slash[give;Give coins to a member]
@@ -231,8 +238,9 @@ const checks = [];
 const check = (name, ok, extra = "") => checks.push([name, !!ok, extra]);
 const put = find((c) => c.method === "PUT");
 check("logs in with the token and the intents its files need", identify && identify.token === "test-token" && (identify.intents & 513) === 513 && (identify.intents & 32768) === 32768 && (identify.intents & 2) === 2 && (identify.intents & 1024) === 1024, JSON.stringify(identify && identify.intents));
-check("says it is online", out.includes("TestBot is online with 12 slash and 6 prefix commands"));
-check("puts the slash commands on the test server", put && put.path === "/applications/555/guilds/g1/commands" && put.body.length === 12, put && put.path);
+const slashCount = 12 + (withXp ? 1 : 0);
+check("says it is online", out.includes(`TestBot is online with ${slashCount} slash and 6 prefix commands`));
+check("puts the slash commands on the test server", put && put.path === "/applications/555/guilds/g1/commands" && put.body.length === slashCount, put && put.path);
 const give = put && put.body.find((c) => c.name === "give");
 check("/give has its two options with Discord's types", give && give.options.length === 2 && give.options[0].type === 6 && give.options[1].type === 4 && give.options[1].required === true);
 check("sends the bot token on every call", calls.length > 0 && calls.every((c) => c.auth === "Bot test-token"));
@@ -301,6 +309,13 @@ const md1 = find((c) => c.path === "/interactions/md1/mdtok1/callback"), md2 = f
 check("$kick, $giveRole and $timeout call Discord, with the reason for the audit log", kk && kk.reason === "Spamming" && gr && to && to.body.communication_disabled_until && Date.parse(to.body.communication_disabled_until) - Date.now() > 50000 && to.reason === "Calm%20down" && md1 && md1.body.data.content === "Done.", JSON.stringify([kk && kk.reason, to && to.body, to && to.reason, md1 && md1.body.data]));
 check("a refused kick gives false, so $onlyIf can answer", md2 && md2.body.data.content === "I could not kick them." && out.includes("could not kick (403)"), JSON.stringify(md2 && md2.body));
 check("$deleteMessage (the message that used it), $editMessage and $pin", find((c) => c.method === "DELETE" && c.path === "/channels/c1/messages/m8") && find((c) => c.method === "PATCH" && c.path === "/channels/c1/messages/b7" && c.body.content === "Edited.") && find((c) => c.method === "PUT" && c.path === "/channels/c1/pins/b7"));
+if (withXp) {
+	const up = calls.filter((c) => c.method === "POST" && c.path === "/channels/c1/messages" && c.body && c.body.content === "<@333> is now level 1!");
+	const role = find((c) => c.method === "PUT" && c.path === "/guilds/g1/members/333/roles/r-lvl1");
+	check("xp package: a message gives XP, the level-up message and the role for level 1 (once: the second message waits)", up.length === 1 && role && role.reason === "Reached%20level%201", JSON.stringify([up.length, role && role.reason]));
+	const rk = find((c) => c.path === "/interactions/rk1/rktok/callback"), re = rk && rk.body.data.embeds && rk.body.data.embeds[0];
+	check("xp package: /rank from the package's own slash/ folder", re && re.title === "Level 1" && re.description === "<@333> has 150 XP, 105 more for the next level.", JSON.stringify(rk && rk.body));
+}
 check("$cooldown lets the first use through and stops the second", w1 && w1.body.data.content === "Here are your daily coins." && w2 && /^Wait (59|60) more seconds before using this again\.$/.test(w2.body.data.content) && w2.body.data.flags === 64, JSON.stringify([w1 && w1.body.data.content, w2 && w2.body.data.content]));
 
 let failed = 0;
