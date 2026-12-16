@@ -219,6 +219,10 @@ $function[botStart;token;server]
   $set[startedAt;$now]
   $rest.setToken[$get[token]]
   $loadVars
+  $-- discord: testServer: in config.NAIL (Najova IDE's Bot tab sets it) when $botStart names none
+  $if[$get[testServer] == nil || $get[testServer] == ""]
+    $set[testServer;$botSetting[testServer]]
+  $endif
   $loadCommands
   $-- servers + server messages + direct messages; the message words only when there are prefix commands (Discord
   $-- calls that a privileged intent: it is switched on in the Developer Portal's Bot page)

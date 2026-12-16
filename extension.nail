@@ -16,6 +16,31 @@ blocks:
   menuPick: ""
   formSent: ""
   event: ""
+ide:
+  tab: "Bot"
+  title: "Discord bot"
+  about: "Start the bot here while you work on it. The token stays on this PC, sealed for your Windows user, and never goes in the project."
+  run:
+    label: "Start the bot"
+  secrets:
+  >
+    id: "token"
+    label: "Bot token"
+    env: "DISCORD_TOKEN"
+    help: "Discord Developer Portal > your app > Bot > Reset Token. Anyone with it can run your bot."
+  settings:
+  >
+    id: "prefix"
+    label: "Prefix"
+    at: "discord.prefix"
+    placeholder: "!"
+    help: "What prefix commands start with."
+  >
+    id: "testServer"
+    label: "Test server ID"
+    at: "discord.testServer"
+    placeholder: "Leave empty for every server"
+    help: "Slash commands show in this server at once. Without one they go to every server, which Discord can take a minute to show."
 init:
   about: "A Discord bot. Each command is its own file under slash/, prefix/, buttons/ or events/, starting with what it answers. Set the bot's token as DISCORD_TOKEN before naja run (or in Najova IDE's Bot tab)."
   project: "init/project"
