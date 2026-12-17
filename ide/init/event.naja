@@ -1,6 +1,0 @@
-$-- When this happens: {name}
-$use[discord]
-
-$event[{name}]
-  $print[{name} happened.]
-$endevent
