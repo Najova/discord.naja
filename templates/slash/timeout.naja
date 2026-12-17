@@ -1,4 +1,3 @@
-$use[discord;discord]
 $slash[timeout;Stop a member talking for a while]
 $option[member;user;Who]
 $option[minutes;whole;How many minutes (0 ends a timeout)]

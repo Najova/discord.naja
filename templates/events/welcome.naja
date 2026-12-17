@@ -1,0 +1,4 @@
+$event[join]
+$-- Put the ID of the channel for welcomes here (right-click the channel in Discord > Copy Channel ID).
+$sendTo[123456789012345678]
+$say[Welcome to $serverName, <@$authorID>!]

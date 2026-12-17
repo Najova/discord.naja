@@ -1,0 +1,5 @@
+$slash[userinfo;Shows who you are on this server]
+$embedTitle[$displayName]
+$embedThumbnail[$avatar]
+$embedField[Username;$username;inline]
+$embedField[ID;$authorID;inline]

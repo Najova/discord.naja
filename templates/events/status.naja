@@ -1,0 +1,3 @@
+$event[ready]
+$botStatus[with Najova;playing]
+$print[$botName is online in $serverCount servers.]

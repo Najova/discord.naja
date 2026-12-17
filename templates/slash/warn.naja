@@ -1,4 +1,3 @@
-$use[discord;discord]
 $slash[warn;Warn a member]
 $option[member;user;Who to warn]
 $option[reason;text;Why;optional]

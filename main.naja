@@ -11,7 +11,7 @@ $--
 $-- What a command says is sent when its file ends. Each file in the project's commands/ folder is loaded by $botStart.
 $use[core/gateway;gateway]
 $use[core/rest;rest]
-$private[commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp;vars;defaults;varsFile;loadVars;saveVars;defaultOf;whoseVar;buttons;cooldowns;guilds;isAdmin;styleOf;events;eventOf;runEvents;handle;permsOf;permBit;here;loading;wrong;badName;afterPrefix;firstWrong;deferLater;onDiscord;channels;guildOf;dmChannel;menus;forms;act;packagesOn;config;servers;presence;modSetting;modCommandsOn]
+$private[commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp;vars;defaults;varsFile;loadVars;saveVars;defaultOf;whoseVar;buttons;cooldowns;guilds;isAdmin;styleOf;events;eventOf;runEvents;handle;permsOf;permBit;here;loading;wrong;badName;afterPrefix;firstWrong;deferLater;onDiscord;channels;guildOf;dmChannel;menus;forms;act;packagesOn;config;servers;presence;modSetting]
 
 $-- name -> the command: name, about, options (slash) and its body
 $let[loading;nil]
@@ -233,14 +233,6 @@ $function[loadCommands]
       $endif
     $endeach
   $endeach
-  $-- moderation's own commands, when config.NAIL switches them on (discord: moderation: commands: on)
-  $if[$modCommandsOn]
-    $each[name;$list[warn;warnings;clearwarnings;timeout]]
-      $set[loading;moderation/$get[name].naja]
-      $use[moderation/$get[name];command]
-      $set[loading;nil]
-    $endeach
-  $endif
 $endfunction
 
 $-- The packages switched on in config.NAIL (extensions: discord: packages: xp: on), each a name like xp.
@@ -1282,7 +1274,6 @@ $-- ---- moderation ------------------------------------------------------------
 $-- Warnings kept per member, an automatic timeout after so many, and a log channel. Settings in config.NAIL:
 $--   discord:
 $--     moderation:
-$--       commands: on                 /warn, /warnings, /clearwarnings and /timeout (files in moderation/)
 $--       log: "123456789012345678"   a channel ID for the log ("" for none)
 $--       timeoutAt: 3                 warnings before an automatic timeout (0 for never)
 $--       timeoutMinutes: 60
@@ -1298,14 +1289,6 @@ $function[modSetting;name;fallback]
     $return[$get[fallback]]
   $endif
   $return[$get[v]]
-$endfunction
-
-$function[modCommandsOn]
-  $let[v;$lower[$text[$modSetting[commands;off]]]]
-  $if[$get[v] == "on" || $get[v] == "true" || $get[v] == "yes"]
-    $return[true]
-  $endif
-  $return[false]
 $endfunction
 
 $-- Writes a line in the log channel (when config.NAIL gives one).

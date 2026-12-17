@@ -1,0 +1,4 @@
+$buttonPress[thanks]
+$-- Runs when someone presses a button made with $addButton[Thanks;thanks] in any command.
+$hidden
+$say[You're welcome, $displayName!]

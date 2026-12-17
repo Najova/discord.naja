@@ -1,0 +1,4 @@
+$event[leave]
+$-- Put the ID of the channel for goodbyes here (right-click the channel in Discord > Copy Channel ID).
+$sendTo[123456789012345678]
+$say[$username has left the server.]

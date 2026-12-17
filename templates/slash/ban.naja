@@ -1,0 +1,7 @@
+$slash[ban;Ban a member from the server]
+$option[member;user;Who to ban]
+$option[reason;text;Why;optional]
+$onlyPerms[banMembers;You need the Ban Members permission to ban people.]
+$onlyIf[$ban[$option[member];$option[reason]];I could not ban them: my role needs to be above theirs, with the Ban Members permission.]
+$modLog[<@$option[member]> was banned by <@$authorID>.]
+$say[<@$option[member]> was banned.]

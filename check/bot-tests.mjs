@@ -113,13 +113,14 @@ const gwPort = wss.address().port;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dnaja-bot-"));
 const mod = path.join(dir, "modules", "discord");
 fs.mkdirSync(mod, { recursive: true });
-for (const f of ["main.naja", "extension.nail", "core", "moderation"]) fs.cpSync(path.join(ext, f), path.join(mod, f), { recursive: true });
+for (const f of ["main.naja", "extension.nail", "core"]) fs.cpSync(path.join(ext, f), path.join(mod, f), { recursive: true });
 // The xp package (discord.naja-packages, next to this repo, or DISCORD_NAJA_PACKAGES) is switched on when it is there.
 const pkgs = process.env.DISCORD_NAJA_PACKAGES || path.join(ext, "..", "discord.naja-packages");
 const withXp = fs.existsSync(path.join(pkgs, "xp", "extension.nail"));
-// Moderation is part of Discord.naja itself (owner 2026-12-17); its commands are switched on in config.NAIL.
+// Moderation is part of Discord.naja itself; its four commands are templates (owner 2026-12-17), added here as the
+// IDE's Discord > Add template adds them: copied into slash/.
 if (withXp) for (const name of ["xp"]) fs.cpSync(path.join(pkgs, name), path.join(dir, "packages", name), { recursive: true });
-fs.writeFileSync(path.join(dir, "config.NAIL"), 'name: "testbot"\nmain: "main.naja"\nextensions:\n  discord:' + (withXp ? '\n    packages:\n      xp: on' : ' on') + '\nvariables:\n  coins: 10\ndiscord:\n  prefix: "?"\n' + (withXp ? '  xp:\n    min: 150\n    max: 150\n    wait: 30\n    announce: "<@{user}> is now level {level}!"\n    rewards:\n      1: "r-lvl1"\n' : '') + '  moderation:\n    commands: on\n    log: "c-modlog"\n    timeoutAt: 2\n    timeoutMinutes: 5\n');
+fs.writeFileSync(path.join(dir, "config.NAIL"), 'name: "testbot"\nmain: "main.naja"\nextensions:\n  discord:' + (withXp ? '\n    packages:\n      xp: on' : ' on') + '\nvariables:\n  coins: 10\ndiscord:\n  prefix: "?"\n' + (withXp ? '  xp:\n    min: 150\n    max: 150\n    wait: 30\n    announce: "<@{user}> is now level {level}!"\n    rewards:\n      1: "r-lvl1"\n' : '') + '  moderation:\n    log: "c-modlog"\n    timeoutAt: 2\n    timeoutMinutes: 5\n');
 fs.writeFileSync(path.join(dir, "main.naja"), "$botStart[$env[DISCORD_TOKEN];g1]\n$after[6.4]\n  $exit\n$endafter\n");
 fs.mkdirSync(path.join(dir, "commands"));
 fs.writeFileSync(path.join(dir, "commands", "give.naja"), `$slash[give;Give coins to a member]
@@ -166,6 +167,7 @@ fs.writeFileSync(path.join(dir, "events", "react.naja"), `$event[reaction]
 $say[$username reacted with $emoji]
 `);
 fs.mkdirSync(path.join(dir, "slash"));
+for (const f of ["warn", "warnings", "clearwarnings", "timeout"]) fs.copyFileSync(path.join(ext, "templates", "slash", f + ".naja"), path.join(dir, "slash", f + ".naja"));
 fs.writeFileSync(path.join(dir, "slash", "balance.naja"), `$slash[balance;How many coins someone has]
 $option[member;user;Whose coins]
 $say[<@$option[member]> has $getUserVar[coins;$option[member]] coins. You have $getUserVar[coins].]

@@ -1,0 +1,2 @@
+$prefix[ping]
+$say[Pong! $ping ms]

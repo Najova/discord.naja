@@ -1,4 +1,3 @@
-$use[discord;discord]
 $slash[clearwarnings;Clear a member's warnings]
 $option[member;user;Whose warnings]
 $onlyPerms[moderateMembers;You need the Timeout Members permission to clear warnings.]

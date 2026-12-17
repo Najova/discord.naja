@@ -1,0 +1,2 @@
+$slash[ping;Shows how fast the bot answers]
+$say[Pong! $ping ms]

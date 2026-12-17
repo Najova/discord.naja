@@ -1,0 +1,7 @@
+$slash[kick;Remove a member from the server]
+$option[member;user;Who to kick]
+$option[reason;text;Why;optional]
+$onlyPerms[kickMembers;You need the Kick Members permission to kick people.]
+$onlyIf[$kick[$option[member];$option[reason]];I could not kick them: my role needs to be above theirs, with the Kick Members permission.]
+$modLog[<@$option[member]> was kicked by <@$authorID>.]
+$say[<@$option[member]> was kicked.]
