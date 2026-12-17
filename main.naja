@@ -11,7 +11,7 @@ $--
 $-- What a command says is sent when its file ends. Each file in the project's commands/ folder is loaded by $botStart.
 $use[core/gateway;gateway]
 $use[core/rest;rest]
-$private[commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp;vars;defaults;varsFile;loadVars;saveVars;defaultOf;whoseVar;buttons;cooldowns;guilds;isAdmin;styleOf;events;eventOf;runEvents;handle;permsOf;permBit;here;loading;wrong;badName;afterPrefix;firstWrong;deferLater;channels;guildOf;dmChannel;menus;forms;act;packagesOn;config;loadFolder;strayHeads;alreadyMade;gone;toldGone;registered;saidOnline;labelOf;whyNot;servers;presence;modSetting]
+$private[commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp;vars;defaults;varsFile;loadVars;saveVars;defaultOf;whoseVar;buttons;cooldowns;guilds;isAdmin;styleOf;events;eventOf;runEvents;handle;permsOf;permBit;here;loading;wrong;badName;afterPrefix;firstWrong;deferLater;channels;guildOf;dmChannel;menus;forms;act;packagesOn;config;loadFolder;strayHeads;alreadyMade;gone;toldGone;registered;saidOnline;labelOf;whyNot;servers;presence;modSetting;messageAt]
 
 $-- name -> the command: name, about, options (slash) and its body
 $let[loading;nil]
@@ -77,6 +77,7 @@ $function[badName;name]
 $endfunction
 
 $-- $slash[name;about] with $option[name;type;about] lines (and $choice[label;value] under an option), then its code.
+$-- usage: $slash[name;about]
 $function[block_slash;args;heads;body]
   $if[$item[$!args;1] == nil]
     $error[\$slash needs a name, like \$slash\[give\;Give coins\].]
@@ -146,6 +147,7 @@ $function[block_slash;args;heads;body]
 $endfunction
 
 $-- $prefix[name] with $alias[other] lines, then its code: answers "!name" in a channel.
+$-- usage: $prefix[name]
 $function[block_prefix;args;heads;body]
   $if[$item[$!args;1] == nil]
     $error[\$prefix needs a name, like \$prefix\[ping\].]
@@ -171,6 +173,7 @@ $function[block_prefix;args;heads;body]
 $endfunction
 
 $-- $buttonPress[id], then its code: runs when someone presses a button made with $addButton[label;id].
+$-- usage: $buttonPress[id]
 $function[block_buttonPress;args;heads;body]
   $let[id;$item[$!args;1]]
   $if[$item[$get[buttons];$get[id]] != nil]
@@ -191,6 +194,7 @@ $endfunction
 
 $-- $event[join] (or leave, reaction, message, deleted, ready), then its code. An event has no command to answer:
 $-- what it says goes to the channel it happened in, or where $sendTo points.
+$-- usage: $event[name]
 $function[block_event;args;heads;body]
   $if[$item[$!args;1] == nil]
     $error[\$event needs the event, like \$event\[join\]: join, leave, reaction, message, deleted or ready.]
@@ -217,6 +221,7 @@ $endfunction
 
 $-- $menuPick[id], then its code: runs when someone picks from a menu made with $addMenu[id;...]. $picked is what
 $-- they picked.
+$-- usage: $menuPick[id]
 $function[block_menuPick;args;heads;body]
   $let[id;$item[$!args;1]]
   $if[$item[$get[menus];$get[id]] != nil]
@@ -228,6 +233,7 @@ $endfunction
 
 $-- $formSent[id], then its code: runs when someone sends a form shown with $showForm[id;title]. $field[id] is what
 $-- they wrote in each field.
+$-- usage: $formSent[id]
 $function[block_formSent;args;heads;body]
   $let[id;$item[$!args;1]]
   $if[$item[$get[forms];$get[id]] != nil]
@@ -340,6 +346,8 @@ $endfunction
 
 $-- $botStart[token] or $botStart[token;test server ID]: loads the commands, logs in and keeps the bot online.
 $-- A test server's commands show at once; without one they go to every server (Discord can take a minute).
+$-- usage: $botStart[token]
+$-- usage: $botStart[token;server]
 $function[botStart;token;server]
   $if[$get[token] == nil || $get[token] == ""]
     $set[token;$env[DISCORD_TOKEN]]
@@ -793,11 +801,13 @@ $endfunction
 
 $-- ---- in a command's code: who and where ----------------------------------------------------------------------
 
+$-- The ID of the person using the command (or who the event is about).
 $function[authorID]
   $let[c;$here]
   $return[$get[c.user.id]]
 $endfunction
 
+$-- Their username.
 $function[username]
   $let[c;$here]
   $return[$get[c.user.username]]
@@ -815,6 +825,7 @@ $function[displayName]
   $return[$get[c.user.username]]
 $endfunction
 
+$-- The address of their picture.
 $function[avatar]
   $let[c;$here]
   $if[$get[c.user.avatar] == nil]
@@ -823,26 +834,31 @@ $function[avatar]
   $return[https://cdn.discordapp.com/avatars/$get[c.user.id]/$get[c.user.avatar].png]
 $endfunction
 
+$-- true when a bot sent the message.
 $function[isBot]
   $let[c;$here]
   $return[$get[c.user.bot] == true]
 $endfunction
 
+$-- The server's ID; nil in direct messages.
 $function[serverID]
   $let[c;$here]
   $return[$get[c.data.guild_id]]
 $endfunction
 
+$-- The channel's ID.
 $function[channelID]
   $let[c;$here]
   $return[$get[c.data.channel_id]]
 $endfunction
 
+$-- In a prefix command or message event: the ID of the message.
 $function[messageID]
   $let[c;$here]
   $return[$get[c.data.id]]
 $endfunction
 
+$-- The name of the command being used, or the ID of the button that was pressed.
 $function[commandName]
   $let[c;$here]
   $if[$get[c.kind] == "slash"]
@@ -866,20 +882,24 @@ $function[message]
   $return[$get[c.message]]
 $endfunction
 
+$-- The nth word after a prefix command's name; nil when there are fewer.
 $function[word;n]
   $let[c;$here]
   $return[$item[$get[c.words];$get[n] + 1]]
 $endfunction
 
+$-- How many words came after a prefix command's name.
 $function[wordCount]
   $let[c;$here]
   $return[$count[$get[c.words]] - 1]
 $endfunction
 
+$-- The bot's username.
 $function[botName]
   $return[$get[botUser.username]]
 $endfunction
 
+$-- The bot's ID.
 $function[botID]
   $return[$get[botUser.id]]
 $endfunction
@@ -921,6 +941,8 @@ $function[emoji]
 $endfunction
 
 $-- Sends the answer as a direct message: to the person using the command, or the user ID given.
+$-- usage: $dm
+$-- usage: $dm[userID]
 $function[dm;userID]
   $let[c;$here]
   $if[$get[userID] == nil || $get[userID] == ""]
@@ -957,6 +979,8 @@ $function[react;emoji]
 $endfunction
 
 $-- In a prefix command: the ID of the nth person mentioned (<@...> in the message), or nil.
+$-- usage: $mention
+$-- usage: $mention[n]
 $function[mention;n]
   $let[c;$here]
   $if[$get[n] == nil || $get[n] == ""]
@@ -1007,6 +1031,8 @@ $endfunction
 
 $-- What the bot shows under its name: $botStatus[a game;playing] (or watching, listening, competing),
 $-- or $botStatus[words] for its own status line. Kept for reconnects.
+$-- usage: $botStatus[words]
+$-- usage: $botStatus[words;kind]
 $function[botStatus;words;kind]
   $let[types;$table[playing;0;listening;2;watching;3;competing;5]]
   $let[activity;$table[name;Custom Status;type;4;state;$get[words]]]
@@ -1023,6 +1049,7 @@ $function[botStatus;words;kind]
   $endif
 $endfunction
 
+$-- The server's name.
 $function[serverName]
   $let[g;$guildOf[$serverID]]
   $if[$get[g] == nil]
@@ -1031,6 +1058,7 @@ $function[serverName]
   $return[$get[g.name]]
 $endfunction
 
+$-- The channel's name.
 $function[channelName]
   $let[id;$channelID]
   $let[name;$item[$get[channels];$get[id]]]
@@ -1045,6 +1073,9 @@ $function[channelName]
   $return[$get[name]]
 $endfunction
 
+$-- A name above the embed's title, with a small picture beside it when you give one.
+$-- usage: $embedAuthor[name]
+$-- usage: $embedAuthor[name;icon]
 $function[embedAuthor;name;icon]
   $let[e;$embedNow]
   $set[e.author;$table[name;$get[name]]]
@@ -1080,37 +1111,45 @@ $function[embedNow]
   $return[$item[$get[c.embeds];-1]]
 $endfunction
 
+$-- Starts another embed in the same answer.
 $function[nextEmbed]
   $let[c;$here]
   $push[$get[c.embeds];$table[]]
 $endfunction
 
+$-- The embed's title.
 $function[embedTitle;text]
   $let[e;$embedNow]
   $set[e.title;$get[text]]
 $endfunction
 
+$-- The embed's main text.
 $function[embedText;text]
   $let[e;$embedNow]
   $set[e.description;$get[text]]
 $endfunction
 
+$-- Small text at the bottom of the embed.
 $function[embedFooter;text]
   $let[e;$embedNow]
   $set[e.footer;$table[text;$get[text]]]
 $endfunction
 
+$-- A large picture in the embed.
 $function[embedImage;url]
   $let[e;$embedNow]
   $set[e.image;$table[url;$get[url]]]
 $endfunction
 
+$-- A small picture in the embed's corner.
 $function[embedThumbnail;url]
   $let[e;$embedNow]
   $set[e.thumbnail;$table[url;$get[url]]]
 $endfunction
 
 $-- $embedField[name;value] or $embedField[name;value;inline] for fields side by side.
+$-- usage: $embedField[name;value]
+$-- usage: $embedField[name;value;inline]
 $function[embedField;name;value;inline]
   $let[e;$embedNow]
   $if[$get[e.fields] == nil]
@@ -1140,6 +1179,7 @@ $function[colourOf;hex]
   $return[$get[n]]
 $endfunction
 
+$-- The colour of the embed's edge, like #5a3fd4.
 $function[embedColour;hex]
   $let[e;$embedNow]
   $set[e.color;$colourOf[$get[hex]]]
@@ -1160,6 +1200,8 @@ $endfunction
 
 $-- A button under the answer: $addButton[label;id] or $addButton[label;id;colour]. A file starting with
 $-- $buttonPress[id] runs when it is pressed.
+$-- usage: $addButton[label;id]
+$-- usage: $addButton[label;id;colour]
 $function[addButton;label;id;colour]
   $let[c;$here]
   $if[$count[$get[c.buttons]] == 25]
@@ -1176,6 +1218,8 @@ $endfunction
 
 $-- A menu under the answer: $addMenu[id;placeholder], then a $menuOption[label;value] or
 $-- $menuOption[label;value;about] for each choice. A file starting with $menuPick[id] runs when someone picks.
+$-- usage: $addMenu[id]
+$-- usage: $addMenu[id;placeholder]
 $function[addMenu;id;placeholder]
   $let[c;$here]
   $if[$count[$get[c.menus]] + $floor[($count[$get[c.buttons]] + 4) / 5] >= 5]
@@ -1188,6 +1232,10 @@ $function[addMenu;id;placeholder]
   $push[$get[c.menus];$get[m]]
 $endfunction
 
+$-- One choice of the $addMenu above it. With no value, the value is the label.
+$-- usage: $menuOption[label]
+$-- usage: $menuOption[label;value]
+$-- usage: $menuOption[label;value;about]
 $function[menuOption;label;value;about]
   $let[c;$here]
   $if[$count[$get[c.menus]] == 0]
@@ -1205,6 +1253,8 @@ $function[menuOption;label;value;about]
 $endfunction
 
 $-- In a $menuPick file: what was picked (its value), or the nth when more than one can be picked.
+$-- usage: $picked
+$-- usage: $picked[n]
 $function[picked;n]
   $let[c;$here]
   $if[$get[n] == nil || $get[n] == ""]
@@ -1224,6 +1274,9 @@ $function[showForm;id;title]
 $endfunction
 
 $-- $formField[id;label], $formField[id;label;long] for a big box, $formField[id;label;short;optional].
+$-- usage: $formField[id;label]
+$-- usage: $formField[id;label;size]
+$-- usage: $formField[id;label;size;optional]
 $function[formField;id;label;size;optional]
   $let[c;$here]
   $if[$get[c.form] == nil]
@@ -1277,6 +1330,8 @@ $function[act;what;method;path;body;reason]
 $endfunction
 
 $-- $giveRole[roleID] gives the person using the command a role; $giveRole[roleID;userID] gives someone else it.
+$-- usage: $giveRole[roleID]
+$-- usage: $giveRole[roleID;userID;reason]
 $function[giveRole;roleID;userID;reason]
   $if[$get[userID] == nil || $get[userID] == ""]
     $set[userID;$authorID]
@@ -1284,6 +1339,9 @@ $function[giveRole;roleID;userID;reason]
   $return[$act[give a role;PUT;/guilds/$serverID/members/$get[userID]/roles/$get[roleID];nil;$get[reason]]]
 $endfunction
 
+$-- Takes a role away from the person using the command, or the user ID given.
+$-- usage: $takeRole[roleID]
+$-- usage: $takeRole[roleID;userID;reason]
 $function[takeRole;roleID;userID;reason]
   $if[$get[userID] == nil || $get[userID] == ""]
     $set[userID;$authorID]
@@ -1291,19 +1349,30 @@ $function[takeRole;roleID;userID;reason]
   $return[$act[take a role;DELETE;/guilds/$serverID/members/$get[userID]/roles/$get[roleID];nil;$get[reason]]]
 $endfunction
 
+$-- Removes a member from the server; they can join again. Gives true when Discord did it.
+$-- usage: $kick[userID]
+$-- usage: $kick[userID;reason]
 $function[kick;userID;reason]
   $return[$act[kick;DELETE;/guilds/$serverID/members/$get[userID];nil;$get[reason]]]
 $endfunction
 
+$-- Bans a user from the server. Gives true when Discord did it.
+$-- usage: $ban[userID]
+$-- usage: $ban[userID;reason]
 $function[ban;userID;reason]
   $return[$act[ban;PUT;/guilds/$serverID/bans/$get[userID];$table[];$get[reason]]]
 $endfunction
 
+$-- Lets a banned user join again. Gives true when Discord did it.
+$-- usage: $unban[userID]
+$-- usage: $unban[userID;reason]
 $function[unban;userID;reason]
   $return[$act[unban;DELETE;/guilds/$serverID/bans/$get[userID];nil;$get[reason]]]
 $endfunction
 
 $-- Stops someone talking for so many seconds (Discord allows up to 28 days); 0 ends it.
+$-- usage: $timeout[userID;seconds]
+$-- usage: $timeout[userID;seconds;reason]
 $function[timeout;userID;seconds;reason]
   $let[until;nil]
   $if[$get[seconds] > 0]
@@ -1340,6 +1409,9 @@ $function[sendMessage;channelID;words]
   $return[$get[got.data.id]]
 $endfunction
 
+$-- Deletes a message: the one that used the prefix command, or the one given.
+$-- usage: $deleteMessage
+$-- usage: $deleteMessage[channelID;messageID]
 $function[deleteMessage;channelID;messageID]
   $return[$act[delete the message;DELETE;$messageAt[$get[channelID];$get[messageID]];nil]]
 $endfunction
@@ -1349,6 +1421,9 @@ $function[editMessage;channelID;messageID;words]
   $return[$act[edit the message;PATCH;$messageAt[$get[channelID];$get[messageID]];$table[content;$get[words]]]]
 $endfunction
 
+$-- Pins a message: the one that used the prefix command, or the one given.
+$-- usage: $pin
+$-- usage: $pin[channelID;messageID]
 $function[pin;channelID;messageID]
   $let[at;$messageAt[$get[channelID];$get[messageID]]]
   $return[$act[pin the message;PUT;$replace[$get[at];/messages/;/pins/];nil]]
@@ -1446,11 +1521,15 @@ $function[modLog;words]
 $endfunction
 
 $-- How many warnings a member has in this server: the person using the command, or the user ID given.
+$-- usage: $warnings
+$-- usage: $warnings[userID]
 $function[warnings;userID]
   $return[$count[$getMemberVar[warnings;$get[userID]]]]
 $endfunction
 
 $-- Warns a member; gives how many warnings they have now. At timeoutAt warnings they are timed out.
+$-- usage: $warn[userID]
+$-- usage: $warn[userID;reason]
 $function[warn;userID;reason]
   $if[$get[reason] == nil || $get[reason] == ""]
     $set[reason;No reason given]
@@ -1474,6 +1553,7 @@ $function[warn;userID;reason]
   $return[$get[n]]
 $endfunction
 
+$-- Clears a member's warnings and says so in the log channel.
 $function[clearWarnings;userID]
   $setMemberVar[warnings;$list[];$get[userID]]
   $modLog[<@$authorID> cleared the warnings of <@$get[userID]>.]
@@ -1513,6 +1593,7 @@ $function[getVar;name]
   $return[$get[v]]
 $endfunction
 
+$-- Changes a variable of the whole bot.
 $function[setVar;name;value]
   $defaultOf[$get[name]]
   $insert[$get[vars.bot];$get[name];$get[value]]
@@ -1520,6 +1601,8 @@ $function[setVar;name;value]
 $endfunction
 
 $-- A user's variable: the person using the command, or the user ID given.
+$-- usage: $getUserVar[name]
+$-- usage: $getUserVar[name;userID]
 $function[getUserVar;name;userID]
   $let[first;$defaultOf[$get[name]]]
   $if[$get[userID] == nil || $get[userID] == ""]
@@ -1532,6 +1615,9 @@ $function[getUserVar;name;userID]
   $return[$get[v]]
 $endfunction
 
+$-- Changes a user's variable: the person using the command, or the user ID given.
+$-- usage: $setUserVar[name;value]
+$-- usage: $setUserVar[name;value;userID]
 $function[setUserVar;name;value;userID]
   $defaultOf[$get[name]]
   $if[$get[userID] == nil || $get[userID] == ""]
@@ -1551,6 +1637,8 @@ $function[resetUserVar;name]
 $endfunction
 
 $-- A member's variable: one user in one server (the person and server of the command, unless IDs are given).
+$-- usage: $getMemberVar[name]
+$-- usage: $getMemberVar[name;userID;serverID]
 $function[getMemberVar;name;userID;serverID]
   $let[first;$defaultOf[$get[name]]]
   $if[$get[userID] == nil || $get[userID] == ""]
@@ -1566,6 +1654,9 @@ $function[getMemberVar;name;userID;serverID]
   $return[$get[v]]
 $endfunction
 
+$-- Changes a member's variable: the person and server of the command, unless IDs are given.
+$-- usage: $setMemberVar[name;value]
+$-- usage: $setMemberVar[name;value;userID;serverID]
 $function[setMemberVar;name;value;userID;serverID]
   $defaultOf[$get[name]]
   $if[$get[userID] == nil || $get[userID] == ""]
@@ -1579,6 +1670,8 @@ $function[setMemberVar;name;value;userID;serverID]
 $endfunction
 
 $-- A server's variable: this server, or the server ID given.
+$-- usage: $getServerVar[name]
+$-- usage: $getServerVar[name;serverID]
 $function[getServerVar;name;serverID]
   $let[first;$defaultOf[$get[name]]]
   $if[$get[serverID] == nil || $get[serverID] == ""]
@@ -1591,6 +1684,9 @@ $function[getServerVar;name;serverID]
   $return[$get[v]]
 $endfunction
 
+$-- Changes a server's variable: this server, or the server ID given.
+$-- usage: $setServerVar[name;value]
+$-- usage: $setServerVar[name;value;serverID]
 $function[setServerVar;name;value;serverID]
   $defaultOf[$get[name]]
   $if[$get[serverID] == nil || $get[serverID] == ""]
@@ -1603,6 +1699,8 @@ $endfunction
 $-- ---- in a command's code: guards --------------------------------------------------------------------------------
 
 $-- Goes on only when the check is true; otherwise it stops, and the message (if one is given) goes only to them.
+$-- usage: $onlyIf[check]
+$-- usage: $onlyIf[check;why]
 $function[onlyIf;check;why]
   $if[$get[check] != true]
     $let[c;$here]
@@ -1621,6 +1719,8 @@ $function[onlyIf;check;why]
 $endfunction
 
 $-- Each person can use this command once every so many seconds; sooner, they get the message (only to them).
+$-- usage: $cooldown[seconds]
+$-- usage: $cooldown[seconds;why]
 $function[cooldown;seconds;why]
   $let[c;$here]
   $let[key;$commandName:$authorID]
@@ -1699,6 +1799,8 @@ $function[isAdmin]
 $endfunction
 
 $-- Goes on only for server admins; anyone else gets the message (only to them).
+$-- usage: $onlyAdmin
+$-- usage: $onlyAdmin[why]
 $function[onlyAdmin;why]
   $if[$get[why] == nil || $get[why] == ""]
     $set[why;Only server admins can use this.]
@@ -1708,6 +1810,8 @@ $endfunction
 
 $-- Goes on only when the person has every permission named (Administrator counts as all of them):
 $-- $onlyPerms[kickMembers;banMembers;You can't do that.] (the last value is the message).
+$-- usage: $onlyPerms[permission;why]
+$-- usage: $onlyPerms[permission;permission;why]
 $function[onlyPerms;a;b;c;d;e]
   $let[all;$list[]]
   $each[v;$list[$get[a];$get[b];$get[c];$get[d];$get[e]]]
@@ -1732,6 +1836,8 @@ $function[onlyPerms;a;b;c;d;e]
 $endfunction
 
 $-- Goes on only in that channel.
+$-- usage: $onlyIn[channelID]
+$-- usage: $onlyIn[channelID;why]
 $function[onlyIn;channelID;why]
   $if[$get[why] == nil || $get[why] == ""]
     $set[why;This command works in <#$get[channelID]> only.]
@@ -1740,6 +1846,8 @@ $function[onlyIn;channelID;why]
 $endfunction
 
 $-- Goes on only in a server, not in direct messages.
+$-- usage: $onlyServer
+$-- usage: $onlyServer[why]
 $function[onlyServer;why]
   $if[$get[why] == nil || $get[why] == ""]
     $set[why;This command works in servers only.]
@@ -1748,6 +1856,8 @@ $function[onlyServer;why]
 $endfunction
 
 $-- Like $cooldown, but for the whole server: once anyone uses it, everyone waits.
+$-- usage: $serverCooldown[seconds]
+$-- usage: $serverCooldown[seconds;why]
 $function[serverCooldown;seconds;why]
   $let[key;$commandName:server:$serverID]
   $let[until;$item[$get[cooldowns];$get[key]]]
