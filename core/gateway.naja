@@ -29,7 +29,8 @@ $let[logFile;.discord-naja/gateway.log]
 $let[mostLogins;900]
 $let[beatAt;nil]
 $let[latency;nil]
-$private[address;token;intents;onEvent;onStop;gw;beat;beatRound;acked;seq;session;resumeAt;tries;stopped;loginFile;logFile;mostLogins;beatAt;latency]
+$let[toldOffline;no]
+$private[toldOffline;address;token;intents;onEvent;onStop;gw;beat;beatRound;acked;seq;session;resumeAt;tries;stopped;loginFile;logFile;mostLogins;beatAt;latency]
 
 $-- Logs in and keeps the bot connected until $gateway.logOut or a mistake that retrying can't fix.
 $-- usage: $gateway.connect[$env[DISCORD_TOKEN];513;$get[handle];$get[giveUp]]
@@ -103,7 +104,7 @@ $function[open]
   $try
     $set[gw;$socket[$get[to]]]
   $catch[why]
-    $retryLater[$get[why]]
+    $retryLater[$get[why];yes]
     $return[nil]
   $endtry
   $on[gw.Message;m]
@@ -118,6 +119,7 @@ $endfunction
 $-- One line in .discord-naja/gateway.log: when the connection opens, drops, resumes or starts over, and why.
 $function[note;what]
   $try
+    $makeFolder[.discord-naja]
     $appendFile[$get[logFile];$isoDate $get[what]\n]
   $catch[e]
   $endtry
@@ -132,9 +134,11 @@ $function[heard;d]
       $set[session;$get[d.d.session_id]]
       $set[resumeAt;$join[$list[$get[d.d.resume_gateway_url];/?v=10&encoding=json]]]
       $note[ready (new session)]
+      $backOnline
       $set[tries;0]
     $elseif[$get[d.t] == "RESUMED"]
       $note[resumed]
+      $backOnline
       $set[tries;0]
     $endif
     $call[onEvent;$get[d.t];$get[d.d]]
@@ -164,6 +168,13 @@ $function[heard;d]
     $endif
     $note[invalid session (op 9), can resume: $get[d.d]]
     $call[gw.Close;4000;invalid session]
+  $endif
+$endfunction
+
+$function[backOnline]
+  $if[$get[toldOffline] == "yes"]
+    $set[toldOffline;no]
+    $print[Discord.naja is connected to Discord again.]
   $endif
 $endfunction
 
@@ -237,14 +248,20 @@ $function[lost;code;reason]
       $set[session;nil]
       $set[seq;nil]
     $endif
-    $retryLater[$get[code] $get[reason]]
+    $retryLater[$get[code] $get[reason];$get[tries] >= 1]
   $endif
 $endfunction
 
 $-- Waits longer after each failed try (1, 2, 4 ... 32, then 60 seconds, with a little randomness), then opens again.
-$function[retryLater;why]
+$-- say: tell the person too (Discord can't be reached). Every try is in the log; the first 7 and then every tenth are said.
+$function[retryLater;why;say]
   $set[tries;$sum[$get[tries];1]]
   $let[wait;$mul[$item[$list[1;2;4;8;16;32;60];$min[$get[tries];7]];$sum[1;$mul[$random;0.25]]]]
+  $note[trying again in $round[$get[wait]] s (try $get[tries]): $get[why]]
+  $if[$get[say] && $get[say] != "no" && ($get[tries] <= 7 || $mod[$get[tries];10] == 0)]
+    $set[toldOffline;yes]
+    $print[Discord.naja could not reach Discord: $get[why] Trying again in $round[$get[wait]] s.]
+  $endif
   $after[$get[wait]]
     $if[$get[stopped] == "no"]
       $open

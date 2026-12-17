@@ -11,9 +11,11 @@ $--
 $-- What a command says is sent when its file ends. Each file in the project's commands/ folder is loaded by $botStart.
 $use[core/gateway;gateway]
 $use[core/rest;rest]
-$private[commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp;vars;defaults;varsFile;loadVars;saveVars;defaultOf;whoseVar;buttons;cooldowns;guilds;isAdmin;styleOf;events;eventOf;runEvents;handle;permsOf;permBit;channels;guildOf;dmChannel;menus;forms;act;packagesOn;config;servers;presence]
+$private[commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp;vars;defaults;varsFile;loadVars;saveVars;defaultOf;whoseVar;buttons;cooldowns;guilds;isAdmin;styleOf;events;eventOf;runEvents;handle;permsOf;permBit;here;loading;wrong;badName;afterPrefix;firstWrong;deferLater;onDiscord;channels;guildOf;dmChannel;menus;forms;act;packagesOn;config;servers;presence]
 
 $-- name -> the command: name, about, options (slash) and its body
+$let[loading;nil]
+$let[onDiscord;true]
 $let[commands;$table[]]
 $let[prefixes;$table[]]
 $let[buttons;$table[]]
@@ -49,6 +51,29 @@ $function[typeOf;word]
   $return[$item[$get[types];$lower[$get[word]]]]
 $endfunction
 
+$-- A mistake in a command file, with the file's name.
+$function[wrong;why]
+  $if[$get[loading] != nil]
+    $error[$get[loading]: $get[why]]
+  $endif
+  $error[$get[why]]
+$endfunction
+
+$-- Whether Discord refuses a command or option name: 1 to 32 letters (of any language), digits, - _ or '.
+$function[badName;name]
+  $if[$get[name] == nil || $get[name] == "" || $count[$get[name]] > 32]
+    $return[true]
+  $endif
+  $let[bad;" !\"#$%&()*+,./:;<=>?@[\\]^`{|}~"]
+  $loop[i;1;$count[$get[name]]]
+    $let[letter;$slice[$get[name];$get[i];$get[i]]]
+    $if[$trim[$get[letter]] == "" || $contains[$get[bad];$get[letter]]]
+      $return[true]
+    $endif
+  $endloop
+  $return[false]
+$endfunction
+
 $-- $slash[name;about] with $option[name;type;about] lines (and $choice[label;value] under an option), then its code.
 $function[block_slash;args;heads;body]
   $if[$item[$!args;1] == nil]
@@ -59,8 +84,11 @@ $function[block_slash;args;heads;body]
   $if[$get[about] == nil || $get[about] == ""]
     $set[about;$get[name]]
   $endif
-  $if[$get[name] == nil || $count[$get[name]] > 32 || $replace[$get[name]; ;] != $get[name]]
-    $error[\$slash needs a name of 1 to 32 letters, digits, - or _ with no spaces, like \$slash\[give\;Give coins\].]
+  $if[$count[$get[about]] > 100]
+    $wrong[/$get[name]: what the command does is $count[$get[about]] letters long, and Discord takes 100 at most.]
+  $endif
+  $if[$badName[$get[name]]]
+    $wrong[\$slash\[$get[name]\] is not a name Discord takes. \$slash needs a name of 1 to 32 letters, digits, - or _ with no spaces, like \$slash\[give\;Give coins\].]
   $endif
   $let[options;$list[]]
   $each[h;$!heads]
@@ -68,22 +96,43 @@ $function[block_slash;args;heads;body]
     $if[$get[what] == "option"]
       $let[type;$typeOf[$item[$get[h];3]]]
       $if[$get[type] == nil]
-        $error[/$get[name]: the option $item[$get[h];2] has no type called $item[$get[h];3]: use text, whole, number, yesno, user, channel or role.]
+        $wrong[/$get[name]: the option $item[$get[h];2] has no type called $item[$get[h];3]: use text, whole, number, yesno, user, channel or role.]
       $endif
       $let[optAbout;$item[$get[h];4]]
       $if[$get[optAbout] == nil || $get[optAbout] == ""]
         $set[optAbout;$item[$get[h];2]]
       $endif
+      $let[optName;$lower[$item[$get[h];2]]]
+      $if[$badName[$get[optName]]]
+        $wrong[/$get[name]: the option name $get[optName] needs 1 to 32 letters, digits, - or _ with no spaces.]
+      $endif
+      $if[$count[$get[optAbout]] > 100]
+        $wrong[/$get[name]: what the option $get[optName] is for is $count[$get[optAbout]] letters long, and Discord takes 100 at most.]
+      $endif
+      $if[$count[$get[options]] == 25]
+        $wrong[/$get[name]: Discord takes 25 options at most in one command.]
+      $endif
+      $each[before;$get[options]]
+        $if[$get[before.name] == $get[optName]]
+          $wrong[/$get[name]: there are two options called $get[optName].]
+        $endif
+        $if[$get[before.required] == false && $item[$get[h];5] != "optional"]
+          $wrong[/$get[name]: the option $get[optName] is needed, so it goes above $get[before.name], which is optional (Discord wants the needed ones first).]
+        $endif
+      $endeach
       $push[$get[options];$table[name;$lower[$item[$get[h];2]];type;$get[type];description;$get[optAbout];required;$item[$get[h];5] != "optional";choices;$list[]]]
     $elseif[$get[what] == "choice"]
       $if[$count[$get[options]] == 0]
-        $error[/$get[name]: \$choice goes under the \$option it belongs to.]
+        $wrong[/$get[name]: \$choice goes under the \$option it belongs to.]
       $endif
       $let[value;$item[$get[h];3]]
       $if[$get[value] == nil]
         $set[value;$item[$get[h];2]]
       $endif
       $let[last;$item[$get[options];-1]]
+      $if[$count[$get[last.choices]] == 25]
+        $wrong[/$get[name]: Discord takes 25 choices at most for one option.]
+      $endif
       $push[$get[last.choices];$table[name;$item[$get[h];2];value;$get[value]]]
     $endif
   $endeach
@@ -176,7 +225,9 @@ $function[loadCommands]
       $if[$isFolder[$get[folder]]]
         $each[f;$files[$get[folder]]]
           $if[$endsWith[$lower[$get[f]];.naja]]
+            $set[loading;$get[folder]/$get[f]]
             $use[$get[folder]/$replace[$get[f];.naja;];command]
+            $set[loading;nil]
           $endif
         $endeach
       $endif
@@ -266,8 +317,45 @@ $function[registerSlash]
   $endif
   $let[got;$rest.request[PUT;$get[path];$get[list]]]
   $if[$get[got.ok] != true]
-    $print[Discord.naja could not put the slash commands on Discord ($get[got.status]): $toJson[$get[got.data]]]
+    $let[why;$get[got.data]]
+    $if[$type[$get[why]] == "table"]
+      $let[what;$firstWrong[$item[$get[why];errors]]]
+      $let[which;]
+      $if[$type[$item[$get[why];errors]] == "table"]
+        $-- Discord names the command by its place in the list, from 0
+        $let[at;$number[$item[$keys[$item[$get[why];errors]];1]]]
+        $if[$get[at] != nil && $get[at] < $count[$get[list]]]
+          $let[one;$item[$get[list];$get[at] + 1]]
+          $set[which;/$get[one.name]: ]
+        $endif
+      $endif
+      $if[$get[what] == nil]
+        $set[what;$item[$get[why];message]]
+      $endif
+      $set[why;$get[which]$get[what]]
+    $endif
+    $print[Discord.naja could not put the slash commands on Discord ($get[got.status]). $get[why]]
+    $return[false]
   $endif
+  $return[true]
+$endfunction
+
+$-- The first message in Discord's table of what is wrong (tables in tables, down to _errors).
+$function[firstWrong;t]
+  $if[$type[$get[t]] != "table"]
+    $return[nil]
+  $endif
+  $let[list;$item[$get[t];_errors]]
+  $if[$get[list] != nil]
+    $return[$item[$item[$get[list];1];message]]
+  $endif
+  $each[k;v;$get[t]]
+    $let[found;$firstWrong[$get[v]]]
+    $if[$get[found] != nil]
+      $return[$get[found]]
+    $endif
+  $endeach
+  $return[nil]
 $endfunction
 
 $-- ---- what Discord sends ----------------------------------------------------------------------------------------
@@ -293,10 +381,15 @@ $function[handle;name;data]
     $if[$get[presence] != nil]
       $gateway.send[3;$get[presence]]
     $endif
+    $set[onDiscord;true]
     $if[$count[$get[commands]] > 0]
-      $registerSlash
+      $set[onDiscord;$registerSlash]
     $endif
-    $print[Discord.naja: $get[botUser.username] is online with $count[$get[commands]] slash and $count[$get[prefixes]] prefix commands.]
+    $if[$get[onDiscord]]
+      $print[Discord.naja: $get[botUser.username] is online with $count[$get[commands]] slash and $count[$get[prefixes]] prefix commands.]
+    $else
+      $print[Discord.naja: $get[botUser.username] is online with $count[$get[prefixes]] prefix commands. Its slash commands are not up to date on Discord (see above).]
+    $endif
   $elseif[$get[name] == "GUILD_CREATE"]
     $insert[$get[servers];$get[data.id];true]
   $elseif[$get[name] == "GUILD_DELETE" && $get[data.unavailable] != true]
@@ -324,7 +417,7 @@ $function[handle;name;data]
   $elseif[$get[name] == "MESSAGE_CREATE" && $count[$get[prefixes]] > 0]
     $let[text;$get[data.content]]
     $if[$get[text] != nil && $get[data.author.bot] != true && $startsWith[$get[text];$get[prefix]]]
-      $let[words;$split[$replace[$get[text];$get[prefix];]]]
+      $let[words;$split[$afterPrefix[$get[text]]]]
       $let[cmd;$item[$get[prefixes];$lower[$item[$get[words];1]]]]
       $if[$get[cmd] != nil]
         $runCommand[$get[cmd];$contextOf[prefix;$get[data]]]
@@ -334,6 +427,11 @@ $function[handle;name;data]
   $if[$get[name] != "MESSAGE_CREATE" || $get[data.author.id] != $get[botUser.id]]
     $runEvents[$get[name];$get[data]]
   $endif
+$endfunction
+
+$-- A message without the prefix it starts with (only that one: the message may hold the same sign again).
+$function[afterPrefix;text]
+  $return[$slice[$get[text];$count[$get[prefix]] + 1]]
 $endfunction
 
 $-- What a command's code reads ($username, $option[...] ...) and what it builds for its answer.
@@ -367,19 +465,49 @@ $function[contextOf;kind;data]
   $let[words;$list[]]
   $let[rest;]
   $if[$get[kind] == "prefix"]
-    $set[words;$split[$replace[$get[data.content];$get[prefix];]]]
+    $set[words;$split[$afterPrefix[$get[data.content]]]]
     $let[i;2]
     $while[$get[i] <= $count[$get[words]]]
       $set[rest;$trim[$get[rest] $item[$get[words];$get[i]]]]
       $set[i;$get[i] + 1]
     $endwhile
   $endif
-  $return[$table[kind;$get[kind];data;$get[data];user;$get[user];member;$get[member];options;$get[options];words;$get[words];message;$get[rest];lines;$list[];embeds;$list[];buttons;$list[];menus;$list[];form;nil;hidden;false;stopped;false;target;nil;dm;nil;deleteAfter;nil]]
+  $return[$table[kind;$get[kind];data;$get[data];user;$get[user];member;$get[member];options;$get[options];words;$get[words];message;$get[rest];lines;$list[];embeds;$list[];buttons;$list[];menus;$list[];form;nil;hidden;false;stopped;false;target;nil;dm;nil;deleteAfter;nil;answered;false;waiting;no]]
+$endfunction
+
+$-- Discord waits 3 seconds for an answer. A command that is still running after 2 says it is thinking, and its real answer
+$-- then takes that one's place. ctx.waiting: no, sending, private or yes (what the person sees meanwhile).
+$function[deferLater;ctx]
+  $after[2]
+    $if[$get[ctx.answered] == false]
+      $set[ctx.waiting;sending]
+      $let[hidden;$get[ctx.hidden] == true]
+      $let[a;$table[type;5]]
+      $if[$get[hidden]]
+        $set[a.data;$table[flags;64]]
+      $endif
+      $let[got;nil]
+      $try
+        $set[got;$rest.request[POST;/interactions/$get[ctx.data.id]/$get[ctx.data.token]/callback;$get[a]]]
+      $catch[why]
+      $endtry
+      $if[$get[got.ok] != true]
+        $set[ctx.waiting;no]
+      $elseif[$get[hidden]]
+        $set[ctx.waiting;private]
+      $else
+        $set[ctx.waiting;yes]
+      $endif
+    $endif
+  $endafter
 $endfunction
 
 $-- Runs a command's code, then sends what it said. A mistake in the code is printed, and the person gets a short
 $-- note instead of Discord's "did not respond".
 $function[runCommand;cmd;ctx]
+  $if[$get[ctx.kind] == "slash" || $get[ctx.kind] == "button"]
+    $deferLater[$get[ctx]]
+  $endif
   $try
     $call[cmd.body;$get[ctx]]
   $catch[why]
@@ -424,6 +552,16 @@ $function[answerOf;ctx]
 $endfunction
 
 $function[reply;ctx]
+  $set[ctx.answered;true]
+  $while[$get[ctx.waiting] == "sending"]
+    $wait[0.05]
+  $endwhile
+  $if[$get[ctx.form] != nil && $get[ctx.waiting] != "no"]
+    $print[Discord.naja: a form has to be shown within 2 seconds, so show it before anything slow.]
+    $set[ctx.form;nil]
+    $set[ctx.lines;$list[This took too long. Please try again.]]
+    $set[ctx.hidden;true]
+  $endif
   $let[a;$answerOf[$get[ctx]]]
   $let[said;$count[$get[ctx.lines]] + $count[$get[ctx.embeds]] + $count[$get[ctx.buttons]] + $count[$get[ctx.menus]] > 0]
   $let[got;nil]
@@ -456,7 +594,16 @@ $function[reply;ctx]
     $if[$get[ctx.hidden] == true]
       $set[a.flags;64]
     $endif
-    $set[got;$rest.request[POST;/interactions/$get[ctx.data.id]/$get[ctx.data.token]/callback;$table[type;4;data;$get[a]]]]
+    $let[hook;/webhooks/$get[appID]/$get[ctx.data.token]]
+    $if[$get[ctx.waiting] == "no"]
+      $set[got;$rest.request[POST;/interactions/$get[ctx.data.id]/$get[ctx.data.token]/callback;$table[type;4;data;$get[a]]]]
+    $elseif[$get[ctx.waiting] == "yes" && $get[ctx.hidden] == true]
+      $-- everyone sees the thinking one: take it away, then answer only the person
+      $rest.request[DELETE;$get[hook]/messages/@original;nil]
+      $set[got;$rest.request[POST;$get[hook];$get[a]]]
+    $else
+      $set[got;$rest.request[PATCH;$get[hook]/messages/@original;$get[a]]]
+    $endif
   $elseif[$get[said] && $get[ctx.dm] != nil]
     $let[to;$dmChannel[$get[ctx.dm]]]
     $if[$get[to] == nil]
@@ -488,6 +635,9 @@ $function[reply;ctx]
     $let[path;/channels/$get[got.data.channel_id]/messages/$get[got.data.id]]
     $if[$get[ctx.kind] == "slash" || $get[ctx.kind] == "button"]
       $set[path;/webhooks/$get[appID]/$get[ctx.data.token]/messages/@original]
+      $if[$get[ctx.waiting] == "yes" && $get[ctx.hidden] == true]
+        $set[path;/webhooks/$get[appID]/$get[ctx.data.token]/messages/$get[got.data.id]]
+      $endif
     $endif
     $after[$get[after]]
       $rest.request[DELETE;$get[path];nil]
@@ -498,18 +648,18 @@ $endfunction
 $-- ---- in a command's code: who and where ----------------------------------------------------------------------
 
 $function[authorID]
-  $let[c;$context]
+  $let[c;$here]
   $return[$get[c.user.id]]
 $endfunction
 
 $function[username]
-  $let[c;$context]
+  $let[c;$here]
   $return[$get[c.user.username]]
 $endfunction
 
 $-- The name shown in the server: the nickname, else the display name, else the username.
 $function[displayName]
-  $let[c;$context]
+  $let[c;$here]
   $if[$get[c.member.nick] != nil]
     $return[$get[c.member.nick]]
   $endif
@@ -520,7 +670,7 @@ $function[displayName]
 $endfunction
 
 $function[avatar]
-  $let[c;$context]
+  $let[c;$here]
   $if[$get[c.user.avatar] == nil]
     $return[https://cdn.discordapp.com/embed/avatars/0.png]
   $endif
@@ -528,27 +678,27 @@ $function[avatar]
 $endfunction
 
 $function[isBot]
-  $let[c;$context]
+  $let[c;$here]
   $return[$get[c.user.bot] == true]
 $endfunction
 
 $function[serverID]
-  $let[c;$context]
+  $let[c;$here]
   $return[$get[c.data.guild_id]]
 $endfunction
 
 $function[channelID]
-  $let[c;$context]
+  $let[c;$here]
   $return[$get[c.data.channel_id]]
 $endfunction
 
 $function[messageID]
-  $let[c;$context]
+  $let[c;$here]
   $return[$get[c.data.id]]
 $endfunction
 
 $function[commandName]
-  $let[c;$context]
+  $let[c;$here]
   $if[$get[c.kind] == "slash"]
     $return[$get[c.data.data.name]]
   $endif
@@ -560,23 +710,23 @@ $endfunction
 
 $-- A slash command's option ($option[amount]); nil when it was left out.
 $function[option;name]
-  $let[c;$context]
+  $let[c;$here]
   $return[$item[$get[c.options];$lower[$get[name]]]]
 $endfunction
 
 $-- A prefix command's words after its name: $message is all of them, $word[1] the first.
 $function[message]
-  $let[c;$context]
+  $let[c;$here]
   $return[$get[c.message]]
 $endfunction
 
 $function[word;n]
-  $let[c;$context]
+  $let[c;$here]
   $return[$item[$get[c.words];$get[n] + 1]]
 $endfunction
 
 $function[wordCount]
-  $let[c;$context]
+  $let[c;$here]
   $return[$count[$get[c.words]] - 1]
 $endfunction
 
@@ -593,29 +743,40 @@ $function[uptime]
   $return[$now - $get[startedAt]]
 $endfunction
 
+$-- The command that is running. Outside one, a mistake that says what is missing.
+$function[here]
+  $if[$context != nil]
+    $return[$context]
+  $endif
+  $if[$get[loading] != nil]
+    $error[$get[loading]: a command file starts with what runs it, like \$slash\[name\;what it does\] or \$prefix\[name\].]
+  $endif
+  $error[This works only in a command's code, under a line like \$slash\[name\;what it does\] or \$prefix\[name\].]
+$endfunction
+
 $-- ---- in a command's code: the answer ---------------------------------------------------------------------------
 
 $-- A line of the answer.
 $function[say;text]
-  $let[c;$context]
+  $let[c;$here]
   $push[$get[c.lines];$get[text]]
 $endfunction
 
 $-- Sends the answer to another channel (a slash command still gets a short "Sent." so Discord sees an answer).
 $function[sendTo;channelID]
-  $let[c;$context]
+  $let[c;$here]
   $set[c.target;$get[channelID]]
 $endfunction
 
 $-- In a reaction event: the emoji (its name, like 👍 or a server emoji's name).
 $function[emoji]
-  $let[c;$context]
+  $let[c;$here]
   $return[$get[c.data.emoji.name]]
 $endfunction
 
 $-- Sends the answer as a direct message: to the person using the command, or the user ID given.
 $function[dm;userID]
-  $let[c;$context]
+  $let[c;$here]
   $if[$get[userID] == nil || $get[userID] == ""]
     $set[userID;$authorID]
   $endif
@@ -633,13 +794,13 @@ $endfunction
 
 $-- The answer is deleted after so many seconds.
 $function[deleteAfter;seconds]
-  $let[c;$context]
+  $let[c;$here]
   $set[c.deleteAfter;$get[seconds]]
 $endfunction
 
 $-- Reacts to the message that used a prefix command (or the message in a message event) with an emoji.
 $function[react;emoji]
-  $let[c;$context]
+  $let[c;$here]
   $if[$get[c.kind] != "prefix" && $get[c.kind] != "event"]
     $error[\$react reacts to a message: it works in prefix commands and message events.]
   $endif
@@ -651,7 +812,7 @@ $endfunction
 
 $-- In a prefix command: the ID of the nth person mentioned (<@...> in the message), or nil.
 $function[mention;n]
-  $let[c;$context]
+  $let[c;$here]
   $if[$get[n] == nil || $get[n] == ""]
     $set[n;1]
   $endif
@@ -760,13 +921,13 @@ $endfunction
 
 $-- Only the person who used the slash command sees the answer.
 $function[hidden]
-  $let[c;$context]
+  $let[c;$here]
   $set[c.hidden;true]
 $endfunction
 
 $-- The embed being written (a new one when there is none yet).
 $function[embedNow]
-  $let[c;$context]
+  $let[c;$here]
   $if[$count[$get[c.embeds]] == 0]
     $push[$get[c.embeds];$table[]]
   $endif
@@ -774,7 +935,7 @@ $function[embedNow]
 $endfunction
 
 $function[nextEmbed]
-  $let[c;$context]
+  $let[c;$here]
   $push[$get[c.embeds];$table[]]
 $endfunction
 
@@ -854,7 +1015,7 @@ $endfunction
 $-- A button under the answer: $addButton[label;id] or $addButton[label;id;colour]. A file starting with
 $-- $buttonPress[id] runs when it is pressed.
 $function[addButton;label;id;colour]
-  $let[c;$context]
+  $let[c;$here]
   $if[$count[$get[c.buttons]] == 25]
     $error[An answer can have 25 buttons at most.]
   $endif
@@ -863,14 +1024,14 @@ $endfunction
 
 $-- A button that opens a web page.
 $function[addLinkButton;label;url]
-  $let[c;$context]
+  $let[c;$here]
   $push[$get[c.buttons];$table[type;2;label;$get[label];url;$get[url];style;5]]
 $endfunction
 
 $-- A menu under the answer: $addMenu[id;placeholder], then a $menuOption[label;value] or
 $-- $menuOption[label;value;about] for each choice. A file starting with $menuPick[id] runs when someone picks.
 $function[addMenu;id;placeholder]
-  $let[c;$context]
+  $let[c;$here]
   $if[$count[$get[c.menus]] + $floor[($count[$get[c.buttons]] + 4) / 5] >= 5]
     $error[An answer can have five rows at most (each menu takes a row, buttons five to a row).]
   $endif
@@ -882,7 +1043,7 @@ $function[addMenu;id;placeholder]
 $endfunction
 
 $function[menuOption;label;value;about]
-  $let[c;$context]
+  $let[c;$here]
   $if[$count[$get[c.menus]] == 0]
     $error[\$menuOption goes after the \$addMenu it belongs to.]
   $endif
@@ -899,7 +1060,7 @@ $endfunction
 
 $-- In a $menuPick file: what was picked (its value), or the nth when more than one can be picked.
 $function[picked;n]
-  $let[c;$context]
+  $let[c;$here]
   $if[$get[n] == nil || $get[n] == ""]
     $set[n;1]
   $endif
@@ -912,13 +1073,13 @@ $endfunction
 $-- Shows a form instead of an answer: $showForm[id;title], then a $formField for each box (five at most).
 $-- A file starting with $formSent[id] runs when it is sent.
 $function[showForm;id;title]
-  $let[c;$context]
+  $let[c;$here]
   $set[c.form;$table[custom_id;$get[id];title;$get[title];components;$list[]]]
 $endfunction
 
 $-- $formField[id;label], $formField[id;label;long] for a big box, $formField[id;label;short;optional].
 $function[formField;id;label;size;optional]
-  $let[c;$context]
+  $let[c;$here]
   $if[$get[c.form] == nil]
     $error[\$formField goes after the \$showForm it belongs to.]
   $endif
@@ -941,7 +1102,7 @@ $endfunction
 
 $-- In a $formSent file: what was written in a field.
 $function[field;id]
-  $let[c;$context]
+  $let[c;$here]
   $if[$get[c.data.data.components] == nil]
     $return[nil]
   $endif
@@ -1010,7 +1171,7 @@ $-- Each gives true when Discord did it. In a prefix command or message event, l
 $-- means the message that used it.
 
 $function[messageAt;channelID;messageID]
-  $let[c;$context]
+  $let[c;$here]
   $if[$get[channelID] == nil || $get[channelID] == ""]
     $set[channelID;$get[c.data.channel_id]]
   $endif
@@ -1066,15 +1227,24 @@ $function[loadVars]
     $endif
   $catch[why]
   $endtry
+  $if[$exists[$get[varsFile]] == false]
+    $return
+  $endif
+  $let[saved;nil]
   $try
-    $let[saved;$fromJson[$readFile[$get[varsFile]]]]
-    $each[part;$list[bot;users;servers;members]]
-      $if[$item[$get[saved];$get[part]] != nil]
-        $insert[$get[vars];$get[part];$item[$get[saved];$get[part]]]
-      $endif
-    $endeach
+    $set[saved;$fromJson[$readFile[$get[varsFile]]]]
   $catch[why]
+    $-- starting anyway would write an empty file over everything that was saved
+    $error[$get[varsFile] holds what the bot's variables were, and it is damaged ($get[why]). Nothing was changed: mend the file, or move it away to start with no saved values.]
   $endtry
+  $if[$type[$get[saved]] != "table"]
+    $error[$get[varsFile] holds what the bot's variables were, and it is damaged (it is not a table). Nothing was changed: mend the file, or move it away to start with no saved values.]
+  $endif
+  $each[part;$list[bot;users;servers;members]]
+    $if[$item[$get[saved];$get[part]] != nil]
+      $insert[$get[vars];$get[part];$item[$get[saved];$get[part]]]
+    $endif
+  $endeach
 $endfunction
 
 $-- For packages: a variable's first value when config.NAIL does not give one, like $varDefault[xp;0].
@@ -1102,7 +1272,9 @@ $endfunction
 
 $function[saveVars]
   $makeFolder[.discord-naja]
-  $writeFile[$get[varsFile];$toJson[$get[vars]]]
+  $-- through a second file, so a crash or a full disk half-way never leaves half a file
+  $writeFile[$get[varsFile].part;$toJson[$get[vars]]]
+  $moveFile[$get[varsFile].part;$get[varsFile]]
 $endfunction
 
 $-- A variable's first value; a name config.NAIL does not list is a mistake (a typo would otherwise make a new one).
@@ -1224,7 +1396,7 @@ $-- ---- in a command's code: guards -------------------------------------------
 $-- Goes on only when the check is true; otherwise it stops, and the message (if one is given) goes only to them.
 $function[onlyIf;check;why]
   $if[$get[check] != true]
-    $let[c;$context]
+    $let[c;$here]
     $set[c.stopped;true]
     $-- with no message it stops without a word
     $set[c.lines;$list[]]
@@ -1241,7 +1413,7 @@ $endfunction
 
 $-- Each person can use this command once every so many seconds; sooner, they get the message (only to them).
 $function[cooldown;seconds;why]
-  $let[c;$context]
+  $let[c;$here]
   $let[key;$commandName:$authorID]
   $let[until;$item[$get[cooldowns];$get[key]]]
   $if[$get[until] != nil && $get[until] > $now]
@@ -1256,7 +1428,7 @@ $endfunction
 
 $-- The permissions of the person using the command, as a number (every permission for the server's owner).
 $function[permsOf]
-  $let[c;$context]
+  $let[c;$here]
   $if[$get[c.member] != nil]
     $if[$get[c.member.permissions] != nil]
       $return[$number[$get[c.member.permissions]]]
@@ -1382,7 +1554,7 @@ $endfunction
 
 $-- Ends the command here; what it said so far is sent.
 $function[stop]
-  $let[c;$context]
+  $let[c;$here]
   $set[c.stopped;true]
   $error[stopped by stop]
 $endfunction
