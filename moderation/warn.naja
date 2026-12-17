@@ -1,0 +1,7 @@
+$use[discord;discord]
+$slash[warn;Warn a member]
+$option[member;user;Who to warn]
+$option[reason;text;Why;optional]
+$onlyPerms[moderateMembers;You need the Timeout Members permission to warn people.]
+$let[n;$warn[$option[member];$option[reason]]]
+$say[<@$option[member]> has been warned. They have $get[n] warnings.]

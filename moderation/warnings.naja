@@ -1,0 +1,11 @@
+$use[discord;discord]
+$slash[warnings;A member's warnings]
+$option[member;user;Whose warnings]
+$onlyPerms[moderateMembers;You need the Timeout Members permission to see warnings.]
+$hidden
+$let[list;$getMemberVar[warnings;$option[member]]]
+$onlyIf[$count[$get[list]] > 0;<@$option[member]> has no warnings.]
+$embedTitle[Warnings: $count[$get[list]]]
+$each[w;$get[list]]
+  $embedField[$get[w.reason];by <@$get[w.by]> <t:$floor[$get[w.at]]:R>]
+$endeach

@@ -57,9 +57,32 @@ variables:
 - **The answer:** `$say`, `$hidden`, `$embedTitle`, `$embedText`, `$embedColour`, `$embedFooter`, `$embedImage`, `$embedThumbnail`, `$embedField`, `$embedAuthor`, `$embedTime`, `$embedLink`, `$nextEmbed`, `$addButton`, `$addLinkButton`, `$addMenu`, `$menuOption`, `$showForm`, `$formField`, `$sendTo`, `$dm`, `$deleteAfter`, `$react`
 - **Checks:** `$onlyIf`, `$onlyAdmin`, `$onlyPerms`, `$onlyIn`, `$onlyServer`, `$cooldown`, `$serverCooldown`, `$stop`
 - **Members:** `$giveRole`, `$takeRole`, `$kick`, `$ban`, `$unban`, `$timeout`
+- **Moderation:** `$warn`, `$warnings`, `$clearWarnings`, `$modLog` (below)
 - **Messages:** `$sendMessage`, `$deleteMessage`, `$editMessage`, `$pin`
 - **Variables:** `$getVar`, `$setVar`, `$getUserVar`, `$setUserVar`, `$getMemberVar`, `$setMemberVar` (a user in one server), `$getServerVar`, `$setServerVar`, `$resetUserVar`
 - **For packages:** `$varDefault`, `$botSetting`, `$botPrefix`
+
+## Moderation
+
+Warnings kept per member, an automatic timeout after so many, and a log channel. `$warn[userID;reason]` warns someone and gives how many warnings they have now, `$warnings` or `$warnings[userID]` counts them, `$clearWarnings[userID]` clears them and `$modLog[words]` writes a line in the log channel.
+
+Four slash commands come with it, for people with the Timeout Members permission: `/warn`, `/warnings` (only the moderator sees the list), `/clearwarnings` and `/timeout`. They are off until config.NAIL switches them on:
+
+```
+discord:
+  moderation:
+    commands: on
+    log: "123456789012345678"
+    timeoutAt: 3
+    timeoutMinutes: 60
+```
+
+- `commands`: `on` adds the four commands to the bot (off when left out)
+- `log`: a channel ID where warnings and timeouts are written (empty: no log)
+- `timeoutAt`: warnings before an automatic timeout (0: never)
+- `timeoutMinutes`: how long that timeout lasts
+
+Moderation used to be a package. A project that still has `moderation: on` under `packages:` should take that line out and its `packages/moderation` folder with it: the names would be there twice.
 
 If a command stops with a mistake, the person who used it gets "Something went wrong in this command." and the mistake is printed for you. The bot stays online.
 

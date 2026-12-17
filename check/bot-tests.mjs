@@ -113,12 +113,13 @@ const gwPort = wss.address().port;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dnaja-bot-"));
 const mod = path.join(dir, "modules", "discord");
 fs.mkdirSync(mod, { recursive: true });
-for (const f of ["main.naja", "extension.nail", "core"]) fs.cpSync(path.join(ext, f), path.join(mod, f), { recursive: true });
+for (const f of ["main.naja", "extension.nail", "core", "moderation"]) fs.cpSync(path.join(ext, f), path.join(mod, f), { recursive: true });
 // The xp package (discord.naja-packages, next to this repo, or DISCORD_NAJA_PACKAGES) is switched on when it is there.
 const pkgs = process.env.DISCORD_NAJA_PACKAGES || path.join(ext, "..", "discord.naja-packages");
-const withXp = fs.existsSync(path.join(pkgs, "xp", "extension.nail")) && fs.existsSync(path.join(pkgs, "moderation", "extension.nail"));
-if (withXp) for (const name of ["xp", "moderation"]) fs.cpSync(path.join(pkgs, name), path.join(dir, "packages", name), { recursive: true });
-fs.writeFileSync(path.join(dir, "config.NAIL"), 'name: "testbot"\nmain: "main.naja"\nextensions:\n  discord:' + (withXp ? '\n    packages:\n      xp: on\n      moderation: on' : ' on') + '\nvariables:\n  coins: 10\ndiscord:\n  prefix: "?"\n' + (withXp ? '  xp:\n    min: 150\n    max: 150\n    wait: 30\n    announce: "<@{user}> is now level {level}!"\n    rewards:\n      1: "r-lvl1"\n  moderation:\n    log: "c-modlog"\n    timeoutAt: 2\n    timeoutMinutes: 5\n' : ''));
+const withXp = fs.existsSync(path.join(pkgs, "xp", "extension.nail"));
+// Moderation is part of Discord.naja itself (owner 2026-12-17); its commands are switched on in config.NAIL.
+if (withXp) for (const name of ["xp"]) fs.cpSync(path.join(pkgs, name), path.join(dir, "packages", name), { recursive: true });
+fs.writeFileSync(path.join(dir, "config.NAIL"), 'name: "testbot"\nmain: "main.naja"\nextensions:\n  discord:' + (withXp ? '\n    packages:\n      xp: on' : ' on') + '\nvariables:\n  coins: 10\ndiscord:\n  prefix: "?"\n' + (withXp ? '  xp:\n    min: 150\n    max: 150\n    wait: 30\n    announce: "<@{user}> is now level {level}!"\n    rewards:\n      1: "r-lvl1"\n' : '') + '  moderation:\n    commands: on\n    log: "c-modlog"\n    timeoutAt: 2\n    timeoutMinutes: 5\n');
 fs.writeFileSync(path.join(dir, "main.naja"), "$botStart[$env[DISCORD_TOKEN];g1]\n$after[6.4]\n  $exit\n$endafter\n");
 fs.mkdirSync(path.join(dir, "commands"));
 fs.writeFileSync(path.join(dir, "commands", "give.naja"), `$slash[give;Give coins to a member]
@@ -256,7 +257,7 @@ const checks = [];
 const check = (name, ok, extra = "") => checks.push([name, !!ok, extra]);
 const put = find((c) => c.method === "PUT");
 check("logs in with the token and the intents its files need", identify && identify.token === "test-token" && (identify.intents & 513) === 513 && (identify.intents & 32768) === 32768 && (identify.intents & 2) === 2 && (identify.intents & 1024) === 1024, JSON.stringify(identify && identify.intents));
-const slashCount = 13 + (withXp ? 5 : 0);
+const slashCount = 13 + 4 + (withXp ? 1 : 0);
 check("says it is online", out.includes(`TestBot is online with ${slashCount} slash and 6 prefix commands`));
 check("puts the slash commands on the test server", put && put.path === "/applications/555/guilds/g1/commands" && put.body.length === slashCount, put && put.path);
 const give = put && put.body.find((c) => c.name === "give");
@@ -332,15 +333,17 @@ if (withXp) {
 	const role = find((c) => c.method === "PUT" && c.path === "/guilds/g1/members/333/roles/r-lvl1");
 	check("xp package: a message gives XP, the level-up message and the role for level 1 (once: the second message waits)", up.length === 1 && role && role.reason === "Reached%20level%201", JSON.stringify([up.length, role && role.reason]));
 	const rk = find((c) => c.path === "/interactions/rk1/rktok/callback"), re = rk && rk.body.data.embeds && rk.body.data.embeds[0];
+	check("xp package: /rank from the package's own slash/ folder", re && re.title === "Level 1" && re.description === "<@333> has 150 XP, 105 more for the next level.", JSON.stringify(rk && rk.body));
+}
+{ // moderation (part of Discord.naja itself)
 	const w1 = find((c) => c.path === "/interactions/mw1/mwtok1/callback"), w2 = find((c) => c.path === "/interactions/mw2/mwtok2/callback");
 	const logs = calls.filter((c) => c.method === "POST" && c.path === "/channels/c-modlog/messages").map((c) => c.body.content);
 	const to = find((c) => c.method === "PATCH" && c.path === "/guilds/g1/members/444");
-	check("moderation package: /warn counts warnings, logs them and times out at timeoutAt", w1 && w1.body.data.content === "<@444> has been warned. They have 1 warnings." && w2 && w2.body.data.content === "<@444> has been warned. They have 2 warnings." && logs.includes("<@444> was warned by <@112> (1 warnings): spam") && logs.includes("<@444> was timed out for 5 minutes after 2 warnings.") && to && Date.parse(to.body.communication_disabled_until) - Date.now() > 200000, JSON.stringify([w1 && w1.body.data.content, w2 && w2.body.data.content, logs]));
+	check("moderation: /warn counts warnings, logs them and times out at timeoutAt", w1 && w1.body.data.content === "<@444> has been warned. They have 1 warnings." && w2 && w2.body.data.content === "<@444> has been warned. They have 2 warnings." && logs.includes("<@444> was warned by <@112> (1 warnings): spam") && logs.includes("<@444> was timed out for 5 minutes after 2 warnings.") && to && Date.parse(to.body.communication_disabled_until) - Date.now() > 200000, JSON.stringify([w1 && w1.body.data.content, w2 && w2.body.data.content, logs]));
 	const w3 = find((c) => c.path === "/interactions/mw3/mwtok3/callback"), w3e = w3 && w3.body.data.embeds && w3.body.data.embeds[0];
-	check("moderation package: /warnings lists them, only to the moderator", w3e && w3e.title === "Warnings: 2" && w3e.fields.length === 2 && w3e.fields[0].name === "spam" && w3.body.data.flags === 64, JSON.stringify(w3 && w3.body));
+	check("moderation: /warnings lists them, only to the moderator", w3e && w3e.title === "Warnings: 2" && w3e.fields.length === 2 && w3e.fields[0].name === "spam" && w3.body.data.flags === 64, JSON.stringify(w3 && w3.body));
 	const w4 = find((c) => c.path === "/interactions/mw4/mwtok4/callback");
-	check("moderation package: /warn needs Timeout Members", w4 && w4.body.data.content === "You need the Timeout Members permission to warn people.", JSON.stringify(w4 && w4.body));
-	check("xp package: /rank from the package's own slash/ folder", re && re.title === "Level 1" && re.description === "<@333> has 150 XP, 105 more for the next level.", JSON.stringify(rk && rk.body));
+	check("moderation: /warn needs Timeout Members", w4 && w4.body.data.content === "You need the Timeout Members permission to warn people.", JSON.stringify(w4 && w4.body));
 }
 const lg = find((c) => c.method === "POST" && c.path === "/channels/c-log/messages");
 const lgSaid = find((c) => c.body && c.body.message_reference && c.body.message_reference.message_id === "m8");

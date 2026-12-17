@@ -11,7 +11,7 @@ $--
 $-- What a command says is sent when its file ends. Each file in the project's commands/ folder is loaded by $botStart.
 $use[core/gateway;gateway]
 $use[core/rest;rest]
-$private[commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp;vars;defaults;varsFile;loadVars;saveVars;defaultOf;whoseVar;buttons;cooldowns;guilds;isAdmin;styleOf;events;eventOf;runEvents;handle;permsOf;permBit;here;loading;wrong;badName;afterPrefix;firstWrong;deferLater;onDiscord;channels;guildOf;dmChannel;menus;forms;act;packagesOn;config;servers;presence]
+$private[commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp;vars;defaults;varsFile;loadVars;saveVars;defaultOf;whoseVar;buttons;cooldowns;guilds;isAdmin;styleOf;events;eventOf;runEvents;handle;permsOf;permBit;here;loading;wrong;badName;afterPrefix;firstWrong;deferLater;onDiscord;channels;guildOf;dmChannel;menus;forms;act;packagesOn;config;servers;presence;modSetting;modCommandsOn]
 
 $-- name -> the command: name, about, options (slash) and its body
 $let[loading;nil]
@@ -233,6 +233,14 @@ $function[loadCommands]
       $endif
     $endeach
   $endeach
+  $-- moderation's own commands, when config.NAIL switches them on (discord: moderation: commands: on)
+  $if[$modCommandsOn]
+    $each[name;$list[warn;warnings;clearwarnings;timeout]]
+      $set[loading;moderation/$get[name].naja]
+      $use[moderation/$get[name];command]
+      $set[loading;nil]
+    $endeach
+  $endif
 $endfunction
 
 $-- The packages switched on in config.NAIL (extensions: discord: packages: xp: on), each a name like xp.
@@ -1270,6 +1278,78 @@ $function[botPrefix]
   $return[$get[prefix]]
 $endfunction
 
+$-- ---- moderation ------------------------------------------------------------------------------------------------
+$-- Warnings kept per member, an automatic timeout after so many, and a log channel. Settings in config.NAIL:
+$--   discord:
+$--     moderation:
+$--       commands: on                 /warn, /warnings, /clearwarnings and /timeout (files in moderation/)
+$--       log: "123456789012345678"   a channel ID for the log ("" for none)
+$--       timeoutAt: 3                 warnings before an automatic timeout (0 for never)
+$--       timeoutMinutes: 60
+$-- Each member's warnings are kept per server as the member variable warnings (a list of reason, by and at).
+
+$function[modSetting;name;fallback]
+  $let[s;$botSetting[moderation]]
+  $if[$type[$get[s]] != "table"]
+    $return[$get[fallback]]
+  $endif
+  $let[v;$item[$get[s];$get[name]]]
+  $if[$get[v] == nil]
+    $return[$get[fallback]]
+  $endif
+  $return[$get[v]]
+$endfunction
+
+$function[modCommandsOn]
+  $let[v;$lower[$text[$modSetting[commands;off]]]]
+  $if[$get[v] == "on" || $get[v] == "true" || $get[v] == "yes"]
+    $return[true]
+  $endif
+  $return[false]
+$endfunction
+
+$-- Writes a line in the log channel (when config.NAIL gives one).
+$function[modLog;words]
+  $let[log;$modSetting[log;""]]
+  $if[$get[log] != ""]
+    $sendMessage[$get[log];$get[words]]
+  $endif
+$endfunction
+
+$-- How many warnings a member has in this server: the person using the command, or the user ID given.
+$function[warnings;userID]
+  $return[$count[$getMemberVar[warnings;$get[userID]]]]
+$endfunction
+
+$-- Warns a member; gives how many warnings they have now. At timeoutAt warnings they are timed out.
+$function[warn;userID;reason]
+  $if[$get[reason] == nil || $get[reason] == ""]
+    $set[reason;No reason given]
+  $endif
+  $-- a new list each time, so the first value (an empty list) is never changed
+  $let[list;$list[]]
+  $each[w;$getMemberVar[warnings;$get[userID]]]
+    $push[$get[list];$get[w]]
+  $endeach
+  $push[$get[list];$table[reason;$get[reason];by;$authorID;at;$now]]
+  $setMemberVar[warnings;$get[list];$get[userID]]
+  $let[n;$count[$get[list]]]
+  $modLog[<@$get[userID]> was warned by <@$authorID> ($get[n] warnings): $get[reason]]
+  $let[at;$modSetting[timeoutAt;3]]
+  $if[$get[at] > 0 && $get[n] == $get[at]]
+    $let[minutes;$modSetting[timeoutMinutes;60]]
+    $if[$timeout[$get[userID];$get[minutes] * 60;$get[n] warnings]]
+      $modLog[<@$get[userID]> was timed out for $get[minutes] minutes after $get[n] warnings.]
+    $endif
+  $endif
+  $return[$get[n]]
+$endfunction
+
+$function[clearWarnings;userID]
+  $setMemberVar[warnings;$list[];$get[userID]]
+  $modLog[<@$authorID> cleared the warnings of <@$get[userID]>.]
+$endfunction
+
 $function[saveVars]
   $makeFolder[.discord-naja]
   $-- through a second file, so a crash or a full disk half-way never leaves half a file
@@ -1558,3 +1638,6 @@ $function[stop]
   $set[c.stopped;true]
   $error[stopped by stop]
 $endfunction
+
+$-- every member starts with no warnings (config.NAIL variables: can still give another first value)
+$varDefault[warnings;$list[]]

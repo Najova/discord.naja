@@ -272,7 +272,7 @@
       "kind": "packages",
       "label": "Packages",
       "icon": "folder",
-      "about": "Extra parts for your bot: levels, moderation, picture cards and more. Switch one on for this project and what it adds works in every script with $use[discord]; its settings show in its card."
+      "about": "Extra parts for your bot: levels, picture cards and more. Switch one on for this project and what it adds works in every script with $use[discord]; its settings show in its card."
     },
     {
       "id": "installs",
