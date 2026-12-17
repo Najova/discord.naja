@@ -11,11 +11,10 @@ $--
 $-- What a command says is sent when its file ends. Each file in the project's commands/ folder is loaded by $botStart.
 $use[core/gateway;gateway]
 $use[core/rest;rest]
-$private[commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp;vars;defaults;varsFile;loadVars;saveVars;defaultOf;whoseVar;buttons;cooldowns;guilds;isAdmin;styleOf;events;eventOf;runEvents;handle;permsOf;permBit;here;loading;wrong;badName;afterPrefix;firstWrong;deferLater;onDiscord;channels;guildOf;dmChannel;menus;forms;act;packagesOn;config;servers;presence;modSetting]
+$private[commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp;vars;defaults;varsFile;loadVars;saveVars;defaultOf;whoseVar;buttons;cooldowns;guilds;isAdmin;styleOf;events;eventOf;runEvents;handle;permsOf;permBit;here;loading;wrong;badName;afterPrefix;firstWrong;deferLater;channels;guildOf;dmChannel;menus;forms;act;packagesOn;config;loadFolder;strayHeads;alreadyMade;gone;toldGone;registered;saidOnline;labelOf;whyNot;servers;presence;modSetting]
 
 $-- name -> the command: name, about, options (slash) and its body
 $let[loading;nil]
-$let[onDiscord;true]
 $let[commands;$table[]]
 $let[prefixes;$table[]]
 $let[buttons;$table[]]
@@ -37,6 +36,9 @@ $let[prefix;!]
 $let[startedAt;0]
 $-- bot variables: kept in varsFile between runs; their names and first values come from config.NAIL variables:
 $let[vars;$table[bot;$table[];users;$table[];servers;$table[];members;$table[]]]
+$let[toldGone;$table[]]
+$let[registered;false]
+$let[saidOnline;false]
 $let[defaults;$table[]]
 $let[varsFile;.discord-naja/vars.json]
 
@@ -90,6 +92,10 @@ $function[block_slash;args;heads;body]
   $if[$badName[$get[name]]]
     $wrong[\$slash\[$get[name]\] is not a name Discord takes. \$slash needs a name of 1 to 32 letters, digits, - or _ with no spaces, like \$slash\[give\;Give coins\].]
   $endif
+  $if[$item[$get[commands];$get[name]] != nil]
+    $alreadyMade[/$get[name];$item[$get[commands];$get[name]]]
+    $return
+  $endif
   $let[options;$list[]]
   $each[h;$!heads]
     $let[what;$lower[$item[$get[h];1]]]
@@ -136,7 +142,7 @@ $function[block_slash;args;heads;body]
       $push[$get[last.choices];$table[name;$item[$get[h];2];value;$get[value]]]
     $endif
   $endeach
-  $insert[$get[commands];$get[name];$table[kind;slash;name;$get[name];about;$get[about];options;$get[options];body;$get[body]]]
+  $insert[$get[commands];$get[name];$table[kind;slash;name;$get[name];about;$get[about];options;$get[options];file;$get[loading];body;$get[body]]]
 $endfunction
 
 $-- $prefix[name] with $alias[other] lines, then its code: answers "!name" in a channel.
@@ -145,11 +151,21 @@ $function[block_prefix;args;heads;body]
     $error[\$prefix needs a name, like \$prefix\[ping\].]
   $endif
   $let[name;$lower[$item[$!args;1]]]
-  $let[cmd;$table[kind;prefix;name;$get[name];body;$get[body]]]
+  $let[cmd;$table[kind;prefix;name;$get[name];file;$get[loading];body;$get[body]]]
+  $if[$item[$get[prefixes];$get[name]] != nil]
+    $alreadyMade[$get[prefix]$get[name];$item[$get[prefixes];$get[name]]]
+    $return
+  $endif
   $insert[$get[prefixes];$get[name];$get[cmd]]
   $each[h;$!heads]
     $if[$lower[$item[$get[h];1]] == "alias"]
-      $insert[$get[prefixes];$lower[$item[$get[h];2]];$get[cmd]]
+      $let[other;$lower[$item[$get[h];2]]]
+      $let[first;$item[$get[prefixes];$get[other]]]
+      $if[$get[first] == nil]
+        $insert[$get[prefixes];$get[other];$get[cmd]]
+      $else
+        $print[Discord.naja: the alias $get[other] of $get[prefix]$get[name] is not used: $get[prefix]$get[first.name] already has that name.]
+      $endif
     $endif
   $endeach
 $endfunction
@@ -157,7 +173,11 @@ $endfunction
 $-- $buttonPress[id], then its code: runs when someone presses a button made with $addButton[label;id].
 $function[block_buttonPress;args;heads;body]
   $let[id;$item[$!args;1]]
-  $insert[$get[buttons];$get[id];$table[kind;button;name;$get[id];body;$get[body]]]
+  $if[$item[$get[buttons];$get[id]] != nil]
+    $alreadyMade[the button $get[id];$item[$get[buttons];$get[id]]]
+    $return
+  $endif
+  $insert[$get[buttons];$get[id];$table[kind;button;name;$get[id];file;$get[loading];body;$get[body]]]
 $endfunction
 
 $-- The events a file can start with, and Discord's names for them.
@@ -199,14 +219,22 @@ $-- $menuPick[id], then its code: runs when someone picks from a menu made with 
 $-- they picked.
 $function[block_menuPick;args;heads;body]
   $let[id;$item[$!args;1]]
-  $insert[$get[menus];$get[id];$table[kind;menu;name;$get[id];body;$get[body]]]
+  $if[$item[$get[menus];$get[id]] != nil]
+    $alreadyMade[the menu $get[id];$item[$get[menus];$get[id]]]
+    $return
+  $endif
+  $insert[$get[menus];$get[id];$table[kind;menu;name;$get[id];file;$get[loading];body;$get[body]]]
 $endfunction
 
 $-- $formSent[id], then its code: runs when someone sends a form shown with $showForm[id;title]. $field[id] is what
 $-- they wrote in each field.
 $function[block_formSent;args;heads;body]
   $let[id;$item[$!args;1]]
-  $insert[$get[forms];$get[id];$table[kind;form;name;$get[id];body;$get[body]]]
+  $if[$item[$get[forms];$get[id]] != nil]
+    $alreadyMade[the form $get[id];$item[$get[forms];$get[id]]]
+    $return
+  $endif
+  $insert[$get[forms];$get[id];$table[kind;form;name;$get[id];file;$get[loading];body;$get[body]]]
 $endfunction
 
 $-- ---- starting the bot -----------------------------------------------------------------------------------------
@@ -223,16 +251,69 @@ $function[loadCommands]
     $each[kind;$list[commands;slash;prefix;buttons;menus;forms;events]]
       $let[folder;$get[root]$get[kind]]
       $if[$isFolder[$get[folder]]]
-        $each[f;$files[$get[folder]]]
-          $if[$endsWith[$lower[$get[f]];.naja]]
-            $set[loading;$get[folder]/$get[f]]
-            $use[$get[folder]/$replace[$get[f];.naja;];command]
-            $set[loading;nil]
-          $endif
-        $endeach
+        $loadFolder[$get[folder]]
       $endif
     $endeach
   $endeach
+$endfunction
+
+$-- Loads the files in one folder, and in the folders inside it (commands/fun/joke.naja). Names starting with a dot
+$-- are left out.
+$function[loadFolder;folder]
+  $each[f;$files[$get[folder]]]
+    $let[at;$get[folder]/$get[f]]
+    $if[$startsWith[$get[f];.]]
+      $continue
+    $endif
+    $if[$isFolder[$get[at]]]
+      $loadFolder[$get[at]]
+    $elseif[$endsWith[$get[f];.naja]]
+      $set[loading;$get[at]]
+      $strayHeads[$get[at]]
+      $use[$slice[$get[at];1;$count[$get[at]] - 5];command]
+      $set[loading;nil]
+    $elseif[$endsWith[$lower[$get[f]];.naja]]
+      $print[Discord.naja: $get[at] is not used: its name has to end in .naja, in small letters.]
+    $endif
+  $endeach
+$endfunction
+
+$-- $option, $choice and $alias lines only count at the top of a file. One written under the command's code would do
+$-- nothing, so it is said when the bot starts.
+$function[strayHeads;file]
+  $-- where the line is: before the $slash (or another first line), in the lines right under it, or in the code
+  $let[part;before]
+  $let[at;0]
+  $each[line;$split[$readFile[$get[file]];\n]]
+    $set[at;$get[at] + 1]
+    $let[t;$trim[$get[line]]]
+    $if[$get[t] == "" || $startsWith[$get[t];\$--]]
+      $continue
+    $endif
+    $let[word;$item[$split[$get[t];\[];1]]
+    $if[$contains[$list[\$slash;\$prefix;\$buttonPress;\$menuPick;\$formSent;\$event];$get[word]]]
+      $set[part;top]
+    $elseif[!$contains[$list[\$option;\$choice;\$alias];$get[word]]]
+      $if[$get[part] == "top"]
+        $set[part;code]
+      $endif
+    $elseif[$get[part] == "code" && $contains[$get[t];\;]]
+      $print[Discord.naja: line $get[at] of $get[file] is not used: \$option, \$choice and \$alias lines go at the top of the file, above the command's code.]
+    $endif
+  $endeach
+$endfunction
+
+$-- Says that a second file makes the same command, button, menu or form. The first one stays.
+$function[alreadyMade;what;first]
+  $let[here;$get[loading]]
+  $let[there;$get[first.file]]
+  $if[$get[here] == nil]
+    $set[here;The second one]
+  $endif
+  $if[$get[there] == nil]
+    $set[there;another place]
+  $endif
+  $print[Discord.naja: $get[here] is not used: $get[there] already makes $get[what]. Give one of them another name.]
 $endfunction
 
 $-- The packages switched on in config.NAIL (extensions: discord: packages: xp: on), each a name like xp.
@@ -381,15 +462,23 @@ $function[handle;name;data]
     $if[$get[presence] != nil]
       $gateway.send[3;$get[presence]]
     $endif
-    $set[onDiscord;true]
-    $if[$count[$get[commands]] > 0]
-      $set[onDiscord;$registerSlash]
+    $-- Discord starts a new session now and then. The commands are the same ones, so they go up once (again only when
+    $-- Discord refused them), and the line below is for the bot's start.
+    $let[late;false]
+    $if[$get[registered] == false]
+      $set[registered;$count[$get[commands]] == 0 || $registerSlash]
+      $set[late;$get[registered]]
     $endif
-    $if[$get[onDiscord]]
+    $if[$get[saidOnline]]
+      $if[$get[late]]
+        $print[Discord.naja: the slash commands are up to date on Discord now.]
+      $endif
+    $elseif[$get[registered]]
       $print[Discord.naja: $get[botUser.username] is online with $count[$get[commands]] slash and $count[$get[prefixes]] prefix commands.]
     $else
       $print[Discord.naja: $get[botUser.username] is online with $count[$get[prefixes]] prefix commands. Its slash commands are not up to date on Discord (see above).]
     $endif
+    $set[saidOnline;true]
   $elseif[$get[name] == "GUILD_CREATE"]
     $insert[$get[servers];$get[data.id];true]
   $elseif[$get[name] == "GUILD_DELETE" && $get[data.unavailable] != true]
@@ -398,35 +487,60 @@ $function[handle;name;data]
     $let[cmd;$item[$get[commands];$lower[$get[data.data.name]]]]
     $if[$get[cmd] != nil]
       $runCommand[$get[cmd];$contextOf[slash;$get[data]]]
+    $else
+      $gone[$get[data];/$get[data.data.name]]
     $endif
   $elseif[$get[name] == "INTERACTION_CREATE" && $get[data.type] == 5]
     $let[cmd;$item[$get[forms];$get[data.data.custom_id]]]
     $if[$get[cmd] != nil]
       $runCommand[$get[cmd];$contextOf[button;$get[data]]]
+    $else
+      $gone[$get[data];the form $get[data.data.custom_id]]
     $endif
   $elseif[$get[name] == "INTERACTION_CREATE" && $get[data.type] == 3 && $get[data.data.component_type] == 3]
     $let[cmd;$item[$get[menus];$get[data.data.custom_id]]]
     $if[$get[cmd] != nil]
       $runCommand[$get[cmd];$contextOf[button;$get[data]]]
+    $else
+      $gone[$get[data];the menu $get[data.data.custom_id]]
     $endif
   $elseif[$get[name] == "INTERACTION_CREATE" && $get[data.type] == 3]
     $let[cmd;$item[$get[buttons];$get[data.data.custom_id]]]
     $if[$get[cmd] != nil]
       $runCommand[$get[cmd];$contextOf[button;$get[data]]]
+    $else
+      $gone[$get[data];the button $get[data.data.custom_id]]
     $endif
   $elseif[$get[name] == "MESSAGE_CREATE" && $count[$get[prefixes]] > 0]
     $let[text;$get[data.content]]
     $if[$get[text] != nil && $get[data.author.bot] != true && $startsWith[$get[text];$get[prefix]]]
       $let[words;$split[$afterPrefix[$get[text]]]]
-      $let[cmd;$item[$get[prefixes];$lower[$item[$get[words];1]]]]
-      $if[$get[cmd] != nil]
-        $runCommand[$get[cmd];$contextOf[prefix;$get[data]]]
+      $-- a message can be only the prefix
+      $if[$count[$get[words]] > 0]
+        $let[cmd;$item[$get[prefixes];$lower[$item[$get[words];1]]]]
+        $if[$get[cmd] != nil]
+          $runCommand[$get[cmd];$contextOf[prefix;$get[data]]]
+        $endif
       $endif
     $endif
   $endif
   $if[$get[name] != "MESSAGE_CREATE" || $get[data.author.id] != $get[botUser.id]]
     $runEvents[$get[name];$get[data]]
   $endif
+$endfunction
+
+$-- Someone used a command, button, menu or form that no file makes now: Discord still lists a command from an earlier run,
+$-- or an old message still has the button. They are told, and the bot maker is too (once for each).
+$function[gone;data;what]
+  $if[$item[$get[toldGone];$get[what]] == nil]
+    $insert[$get[toldGone];$get[what];true]
+    $print[Discord.naja: someone used $get[what], but no file of this bot makes it. They were told it is not here any more.]
+  $endif
+  $let[ctx;$contextOf[button;$get[data]]]
+  $set[ctx.label;$get[what]]
+  $set[ctx.lines;$list[This is not here any more.]]
+  $set[ctx.hidden;true]
+  $reply[$get[ctx]]
 $endfunction
 
 $-- A message without the prefix it starts with (only that one: the message may hold the same sign again).
@@ -505,6 +619,7 @@ $endfunction
 $-- Runs a command's code, then sends what it said. A mistake in the code is printed, and the person gets a short
 $-- note instead of Discord's "did not respond".
 $function[runCommand;cmd;ctx]
+  $set[ctx.label;$labelOf[$get[cmd]]]
   $if[$get[ctx.kind] == "slash" || $get[ctx.kind] == "button"]
     $deferLater[$get[ctx]]
   $endif
@@ -512,13 +627,44 @@ $function[runCommand;cmd;ctx]
     $call[cmd.body;$get[ctx]]
   $catch[why]
     $if[$get[ctx.stopped] != true]
-      $print[Discord.naja: the command $get[cmd.name] stopped with a mistake: $get[why]]
+      $print[Discord.naja: $get[ctx.label] stopped with a mistake: $get[why]]
       $set[ctx.lines;$list[Something went wrong in this command.]]
       $set[ctx.embeds;$list[]]
       $set[ctx.hidden;true]
     $endif
   $endtry
   $reply[$get[ctx]]
+$endfunction
+
+$-- What a command is called in a message to the bot maker: /give, !ping, the button thanks, the join event.
+$function[labelOf;cmd]
+  $if[$get[cmd.kind] == "slash"]
+    $return[/$get[cmd.name]]
+  $endif
+  $if[$get[cmd.kind] == "prefix"]
+    $return[$get[prefix]$get[cmd.name]]
+  $endif
+  $if[$get[cmd.kind] == "event"]
+    $return[the $get[cmd.name] event]
+  $endif
+  $return[the $get[cmd.kind] $get[cmd.name]]
+$endfunction
+
+$-- Why Discord refused something, in a few words: its own message, never a whole web page or a table.
+$function[whyNot;got]
+  $if[$type[$get[got.data]] == "table"]
+    $let[what;$firstWrong[$item[$get[got.data];errors]]]
+    $if[$get[what] == nil]
+      $set[what;$item[$get[got.data];message]]
+    $endif
+    $if[$get[what] != nil]
+      $return[$get[what]]
+    $endif
+  $endif
+  $if[$get[got.status] >= 500]
+    $return[Discord has a problem at its side.]
+  $endif
+  $return[Discord did not say why.]
 $endfunction
 
 $-- The answer as Discord wants it.
@@ -615,7 +761,7 @@ $function[reply;ctx]
     $set[got;$rest.request[POST;/channels/$get[ctx.target]/messages;$get[a]]]
   $elseif[$get[said] && $get[ctx.kind] == "event"]
     $if[$get[ctx.data.channel_id] == nil]
-      $print[Discord.naja: the $get[ctx.name] event said something but has no channel to say it in: add \$sendTo\[channel ID\].]
+      $print[Discord.naja: $get[ctx.label] said something but has no channel to say it in: add \$sendTo\[channel ID\].]
       $return
     $endif
     $set[got;$rest.request[POST;/channels/$get[ctx.data.channel_id]/messages;$get[a]]]
@@ -626,7 +772,7 @@ $function[reply;ctx]
     $return
   $endif
   $if[$get[got.ok] != true]
-    $print[Discord.naja could not answer the $get[ctx.kind] command ($get[got.status]): $toJson[$get[got.data]]]
+    $print[Discord.naja could not answer $get[ctx.label] ($get[got.status]): $whyNot[$get[got]]]
     $return
   $endif
   $-- $deleteAfter: the answer goes away after a while
@@ -1124,7 +1270,7 @@ $-- One member action; a refusal is printed for the bot maker.
 $function[act;what;method;path;body;reason]
   $let[got;$rest.request[$get[method];$get[path];$get[body];$get[reason]]]
   $if[$get[got.ok] != true]
-    $print[Discord.naja could not $get[what] ($get[got.status]): $toJson[$get[got.data]]]
+    $print[Discord.naja could not $get[what] ($get[got.status]): $whyNot[$get[got]]]
     $return[false]
   $endif
   $return[true]
@@ -1188,7 +1334,7 @@ $-- Sends a message to a channel straight away (not part of the answer): gives i
 $function[sendMessage;channelID;words]
   $let[got;$rest.request[POST;/channels/$get[channelID]/messages;$table[content;$get[words];allowed_mentions;$table[parse;$list[users]]]]]
   $if[$get[got.ok] != true]
-    $print[Discord.naja could not send a message to $get[channelID] ($get[got.status]): $toJson[$get[got.data]]]
+    $print[Discord.naja could not send a message to $get[channelID] ($get[got.status]): $whyNot[$get[got]]]
     $return[nil]
   $endif
   $return[$get[got.data.id]]

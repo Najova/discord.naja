@@ -30,7 +30,11 @@ $let[mostLogins;900]
 $let[beatAt;nil]
 $let[latency;nil]
 $let[toldOffline;no]
-$private[toldOffline;address;token;intents;onEvent;onStop;gw;beat;beatRound;acked;seq;session;resumeAt;tries;stopped;loginFile;logFile;mostLogins;beatAt;latency]
+$let[opened;0]
+$let[helloAt;0]
+$-- seconds Discord has to say hello after the connection opens (it does so at once)
+$let[helloWait;20]
+$private[opened;helloAt;helloWait;toldOffline;address;token;intents;onEvent;onStop;gw;beat;beatRound;acked;seq;session;resumeAt;tries;stopped;loginFile;logFile;mostLogins;beatAt;latency]
 
 $-- Logs in and keeps the bot connected until $gateway.logOut or a mistake that retrying can't fix.
 $-- usage: $gateway.connect[$env[DISCORD_TOKEN];513;$get[handle];$get[giveUp]]
@@ -43,6 +47,9 @@ $function[connect;newToken;newIntents;eventFunction;stopFunction]
   $-- Tests point the bot at a fake gateway (check/gateway-tests.mjs).
   $if[$env[DISCORD_NAJA_GATEWAY] != nil]
     $set[address;$env[DISCORD_NAJA_GATEWAY]]
+    $if[$env[DISCORD_NAJA_HELLO] != nil]
+      $set[helloWait;$number[$env[DISCORD_NAJA_HELLO]]]
+    $endif
   $endif
   $open
 $endfunction
@@ -108,12 +115,30 @@ $function[open]
     $return[nil]
   $endtry
   $on[gw.Message;m]
-    $heard[$fromJson[$get[m]]]
+    $let[d;nil]
+    $try
+      $set[d;$fromJson[$get[m]]]
+    $catch[why]
+    $endtry
+    $if[$type[$get[d]] == "table"]
+      $heard[$get[d]]
+    $else
+      $note[skipped a message that is not JSON ($count[$get[m]] letters)]
+      $print[Discord.naja skipped a message from Discord that it could not read.]
+    $endif
   $endon
   $on[gw.Closed;why]
     $note[closed: $get[why.code] $get[why.reason]]
     $lost[$get[why.code];$get[why.reason]]
   $endon
+  $-- A stuck connection can open and then say nothing: close it and try again.
+  $set[opened;$get[opened] + 1]
+  $let[this;$get[opened]]
+  $after[$get[helloWait]]
+    $if[$get[helloAt] != $get[this] && $get[opened] == $get[this] && $!gw.open]
+      $call[gw.Close;4000;Discord did not say hello]
+    $endif
+  $endafter
 $endfunction
 
 $-- One line in .discord-naja/gateway.log: when the connection opens, drops, resumes or starts over, and why.
@@ -143,6 +168,7 @@ $function[heard;d]
     $endif
     $call[onEvent;$get[d.t];$get[d.d]]
   $elseif[$get[op] == 10]
+    $set[helloAt;$get[opened]]
     $startBeat[$div[$get[d.d.heartbeat_interval];1000]]
     $if[$get[session] != nil]
       $send[6;$table[token;$get[token];session_id;$get[session];seq;$get[seq]]]
@@ -242,7 +268,7 @@ $function[lost;code;reason]
   $elseif[$get[code] == 4013]
     $giveUp[Discord says the intents number $get[intents] is not valid. This is a mistake in Discord.naja: please report it.]
   $elseif[$get[code] == 4012 || $get[code] == 4010 || $get[code] == 4011]
-    $giveUp[Discord closed the connection with $get[code] ($get[reason]). The bot may be in too many servers for one connection; Discord.naja 0.1 supports up to 2,500.]
+    $giveUp[Discord closed the connection with $get[code] ($get[reason]). The bot may be in too many servers for one connection. Discord.naja 0.1 supports up to 2,500.]
   $else
     $if[$get[code] == 4007 || $get[code] == 4009]
       $set[session;nil]

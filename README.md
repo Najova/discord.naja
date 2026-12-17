@@ -35,6 +35,10 @@ This switches Discord.naja on in `config.NAIL`, so every file in the project can
 | `forms/` | `$formSent[id]` | someone sends a form shown with `$showForm` |
 | `events/` | `$event[join]` | join, leave, reaction, message, deleted or ready |
 
+A file can also be in a folder inside these, like `commands/fun/joke.naja`. Its name ends in `.naja`, in small letters.
+
+`$option`, `$choice` and `$alias` lines go right under the first line, above the command's code. One written lower down isn't used, and the bot says so when it starts. When two files make the same command, the first one stays and the bot names the other.
+
 ## Settings in config.NAIL
 
 ```
@@ -98,7 +102,7 @@ If a command stops with a mistake, the person who used it gets "Something went w
 
 ## Tests
 
-`check/` holds the tests (a fake Discord gateway and API); they are not part of the extension.
+`check/` holds the tests (a fake Discord gateway and API); they are not part of the extension. They use the `naja` on your PATH, or the one `NAJA` names (it has to be a Workbench Build).
 
 ```
 cd check && npm install

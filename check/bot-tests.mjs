@@ -33,6 +33,9 @@ const rest = http.createServer((req, res) => {
 			return res.end(JSON.stringify({ message: "You are being rate limited.", retry_after: 0.4, global: false }));
 		}
 		calls.push(call);
+		// Discord refuses these answers: one with a long wait, one with a web page
+		if (req.url.startsWith("/interactions/lim1/")) return (res.writeHead(429, { "content-type": "application/json" }), res.end(JSON.stringify({ message: "You are being rate limited.", retry_after: 1.5, global: false })));
+		if (req.url.startsWith("/interactions/bad1/")) return (res.writeHead(502, { "content-type": "text/html" }), res.end("<html><body>502 Bad Gateway</body></html>"));
 		const json = (o) => (res.writeHead(200, { "content-type": "application/json" }), res.end(JSON.stringify(o)));
 		if (req.method === "GET" && req.url === "/guilds/g1") return json({ id: "g1", name: "Test Server", owner_id: "999", roles: [{ id: "g1", permissions: "1024" }, { id: "r-admin", permissions: "8" }] });
 		if (req.method === "GET" && req.url === "/channels/c1") return json({ id: "c1", name: "general" });
@@ -98,6 +101,12 @@ wss.on("connection", (ws) => {
 		setTimeout(() => event("MESSAGE_CREATE", { id: "x9", channel_id: "c1", guild_id: "g1", content: "hello all", author: { id: "333", username: "lee" }, member: {} }), 4600);
 		setTimeout(() => event("MESSAGE_CREATE", { id: "x10", channel_id: "c1", guild_id: "g1", content: "hello again", author: { id: "333", username: "lee" }, member: {} }), 4650);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "rk1", token: "rktok", type: 2, guild_id: "g1", channel_id: "c1", member: { user }, data: { name: "rank", options: [{ name: "member", type: 6, value: "333" }] } }), 4800);
+		const use = (id, name, at) => setTimeout(() => event("INTERACTION_CREATE", { id, token: id + "tok", type: 2, guild_id: "g1", channel_id: "c1", member: { user }, data: { name, options: [] } }), at);
+		setTimeout(() => event("MESSAGE_CREATE", { id: "only1", channel_id: "c1", guild_id: "g1", content: "?", author: user, member: {} }), 1400);
+		use("old1", "oldname", 1450), use("old2", "oldname", 1500), use("lim1", "joke", 1550), use("bad1", "dots", 1650), use("jk1", "joke", 3650), use("dup1", "dup", 3750);
+		setTimeout(() => event("INTERACTION_CREATE", { id: "ob1", token: "obtok", type: 3, guild_id: "g1", channel_id: "c1", member: { user }, data: { custom_id: "goneButton", component_type: 2 } }), 3850);
+		// a new session: the same commands, so nothing is put again and the start line is not said again
+		setTimeout(() => event("READY", { v: 10, session_id: "s2", resume_gateway_url: `ws://127.0.0.1:${wss.address().port}`, user: { id: "999", username: "TestBot", bot: true }, application: { id: "555" }, guilds: [{ id: "g1", unavailable: true }, { id: "g2", unavailable: true }] }), 5500);
 		const mods = { ...user, id: "112" };
 		setTimeout(() => event("INTERACTION_CREATE", { id: "mw1", token: "mwtok1", type: 2, guild_id: "g1", channel_id: "c1", member: { user: mods, permissions: "1099511627776" }, data: { name: "warn", options: [{ name: "member", type: 6, value: "444" }, { name: "reason", type: 3, value: "spam" }] } }), 4900);
 		setTimeout(() => event("INTERACTION_CREATE", { id: "mw2", token: "mwtok2", type: 2, guild_id: "g1", channel_id: "c1", member: { user: mods, permissions: "1099511627776" }, data: { name: "warn", options: [{ name: "member", type: 6, value: "444" }] } }), 5000);
@@ -241,6 +250,15 @@ $say[In a server.]
 fs.writeFileSync(path.join(dir, "commands", "broken.naja"), `$slash[broken;Always fails]
 $say[$item[$list[1];5] + 1]
 `);
+// files in a folder inside commands/, with dots in the name, with the end in capitals, twice the same name, and with an
+// $option line under the code
+fs.mkdirSync(path.join(dir, "commands", "fun"));
+fs.writeFileSync(path.join(dir, "commands", "fun", "joke.naja"), "$slash[joke;Tells a joke]\n$say[Knock knock.]\n");
+fs.writeFileSync(path.join(dir, "commands", "my.naja.v2.naja"), "$slash[dots;Dots in the file name]\n$say[Dots.]\n");
+fs.writeFileSync(path.join(dir, "commands", "Loud.NAJA"), "$slash[loud;Never loaded]\n$say[Loud.]\n");
+fs.writeFileSync(path.join(dir, "commands", "dup.naja"), "$slash[dup;The first]\n$-- about this command\n$say[First.]\n$option[late;text;Too late]\n");
+fs.writeFileSync(path.join(dir, "slash", "dup-copy.naja"), "$slash[dup;The second]\n$say[Second.]\n");
+fs.writeFileSync(path.join(dir, "prefix", "pong.naja"), "$prefix[pong]\n$alias[ping]\n$say[pong]\n");
 
 const out = await new Promise((done) => {
 	const p = spawn(naja, ["run", "main.naja"], { cwd: dir, env: { ...process.env, DISCORD_TOKEN: "test-token", DISCORD_NAJA_GATEWAY: `ws://127.0.0.1:${gwPort}`, DISCORD_NAJA_API: `http://127.0.0.1:${restPort}` } });
@@ -259,8 +277,8 @@ const checks = [];
 const check = (name, ok, extra = "") => checks.push([name, !!ok, extra]);
 const put = find((c) => c.method === "PUT");
 check("logs in with the token and the intents its files need", identify && identify.token === "test-token" && (identify.intents & 513) === 513 && (identify.intents & 32768) === 32768 && (identify.intents & 2) === 2 && (identify.intents & 1024) === 1024, JSON.stringify(identify && identify.intents));
-const slashCount = 13 + 4 + (withXp ? 1 : 0);
-check("says it is online", out.includes(`TestBot is online with ${slashCount} slash and 6 prefix commands`));
+const slashCount = 13 + 3 + 4 + (withXp ? 1 : 0);
+check("says it is online", out.includes(`TestBot is online with ${slashCount} slash and 7 prefix commands`));
 check("puts the slash commands on the test server", put && put.path === "/applications/555/guilds/g1/commands" && put.body.length === slashCount, put && put.path);
 const give = put && put.body.find((c) => c.name === "give");
 check("/give has its two options with Discord's types", give && give.options.length === 2 && give.options[0].type === 6 && give.options[1].type === 4 && give.options[1].required === true);
@@ -278,7 +296,7 @@ check("!p (an alias) answers with $message and $word", ping && ping.body.content
 check("another bot's message is not answered", !find((c) => c.body && c.body.message_reference && c.body.message_reference.message_id === "m2"));
 const b = find((c) => c.path === "/interactions/i3/itok3/callback");
 check("a command with a mistake still answers, only to that person", b && b.body.data.content === "Something went wrong in this command." && b.body.data.flags === 64, JSON.stringify(b && b.body));
-check("and the mistake is printed for the bot maker", out.includes("the command broken stopped with a mistake"));
+check("and the mistake is printed for the bot maker", out.includes("/broken stopped with a mistake"));
 
 const bal = find((c) => c.path === "/interactions/i4/itok4/callback");
 check("variables: /give stored 10 + 5 coins for the member; the author still has the first value", bal && bal.body.data.content === "<@222> has 15 coins. You have 10.", JSON.stringify(bal && bal.body));
@@ -352,8 +370,21 @@ const lgSaid = find((c) => c.body && c.body.message_reference && c.body.message_
 check("$sendMessage sends at once and gives the new message's ID", lg && lg.body.content === "Cleaned up." && lgSaid && /^Logged as sent\d+\.$/.test(lgSaid.body.content), JSON.stringify(lgSaid && lgSaid.body));
 const st = find((c) => c.path === "/interactions/st1/sttok/callback");
 check("$serverCount counts READY's servers and new ones; $ping is the heartbeat's time", st && /^3 servers, ping \d+ ms$/.test(st.body.data.content), JSON.stringify(st && st.body));
-check("$botStatus sets what the bot is playing (from the ready event), then its own status line", presences.length === 2 && presences[0].activities[0].name === "with Najova" && presences[0].activities[0].type === 0 && presences[1].activities[0].type === 4 && presences[1].activities[0].state === "Fixing bugs", JSON.stringify(presences));
+check("$botStatus sets what the bot is playing (from the ready event), then its own status line", presences.length >= 2 && presences[0].activities[0].name === "with Najova" && presences[0].activities[0].type === 0 && presences[1].activities[0].type === 4 && presences[1].activities[0].state === "Fixing bugs", JSON.stringify(presences));
 check("$cooldown lets the first use through and stops the second", w1 && w1.body.data.content === "Here are your daily coins." && w2 && /^Wait (59|60) more seconds before using this again\.$/.test(w2.body.data.content) && w2.body.data.flags === 64, JSON.stringify([w1 && w1.body.data.content, w2 && w2.body.data.content]));
+
+const answer = (id) => find((c) => c.path === `/interactions/${id}/${id}tok/callback`);
+check("files in folders inside commands/ and names with dots load", answer("jk1") && answer("jk1").body.data.content === "Knock knock." && answer("bad1") && answer("bad1").body.data.content === "Dots.");
+check("a file ending in .NAJA is named, not loaded", out.includes("commands/Loud.NAJA is not used: its name has to end in .naja, in small letters."));
+check("two files with one command name: the first stays and the second is named", answer("dup1") && answer("dup1").body.data.content === "First." && out.includes("slash/dup-copy.naja is not used: commands/dup.naja already makes /dup."));
+check("an alias that is already a command is named", out.includes("the alias ping of ?pong is not used: ?ping already has that name."));
+check("an $option line under the code is said at the start", out.includes("line 4 of commands/dup.naja is not used: $option, $choice and $alias lines go at the top") && !out.includes("rank.naja"));
+check("a message that is only the prefix says nothing", !out.includes("MESSAGE_CREATE"));
+const old = [answer("old1"), answer("old2")], ob = find((c) => c.path === "/interactions/ob1/obtok/callback");
+check("a command or button no file makes is answered, and said once", old.every((c) => c && c.body.type === 4 && c.body.data.content === "This is not here any more." && c.body.data.flags === 64) && ob && ob.body.data.content === "This is not here any more." && out.split("someone used /oldname").length === 2 && out.includes("someone used the button goneButton"), JSON.stringify([old.map((c) => c && c.body), ob && ob.body]));
+const lims = calls.filter((c) => c.path === "/interactions/lim1/lim1tok/callback" && c.body.type === 4);
+check("a refused answer is not tried again after Discord's 3 seconds, and the message names the command", lims.length === 2 && out.includes("could not answer /joke (429): You are being rate limited.") && out.includes("could not answer /dots (502): Discord has a problem at its side.") && !out.includes("<html>"), String(lims.length));
+check("a new session does not put the commands again or say the bot is online again", calls.filter((c) => c.method === "PUT" && c.path.endsWith("/commands")).length === 1 && out.split("is online with").length === 2);
 
 let failed = 0;
 for (const [name, ok, extra] of checks) {

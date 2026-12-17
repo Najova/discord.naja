@@ -51,6 +51,11 @@ $-- One call to Discord. body: a table or list (sent as JSON), or nil.
 $function[request;method;path;body;reason]
   $let[route;$routeOf[$get[method];$get[path]]]
   $let[tries;0]
+  $-- Discord takes the answer to a command for 3 seconds only: past that, another try can't work
+  $let[lastly;nil]
+  $if[$startsWith[$get[path];/interactions/]]
+    $set[lastly;$now + 2.5]
+  $endif
   $while[true]
     $set[tries;$get[tries] + 1]
     $waitFor[$get[globalUntil]]
@@ -101,7 +106,7 @@ $function[request;method;path;body;reason]
     $if[$item[$get[h];x-ratelimit-global] == true || $item[$get[h];x-ratelimit-global] == "true" || ($get[data] != nil && $item[$get[data];global] == true)]
       $set[globalUntil;$now + $get[wait]]
     $endif
-    $if[$get[tries] >= 3]
+    $if[$get[tries] >= 3 || ($get[lastly] != nil && $now + $get[wait] > $get[lastly])]
       $return[$table[ok;false;status;429;data;$get[data]]]
     $endif
     $wait[$get[wait]]

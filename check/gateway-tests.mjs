@@ -16,6 +16,7 @@ const naja = process.env.NAJA || "naja";
 const BEAT = 300; // ms: the fake gateway's heartbeat interval, short so the tests are quick
 const SLOW_BEAT = 5000; // ms: for "early", whose connections drop before their first heartbeat
 let beatEvery = BEAT;
+let mute = false;
 
 // The fake gateway. token decides the case; log keeps what the bot did, per case.
 async function gateway() {
@@ -29,7 +30,9 @@ async function gateway() {
 		let n = 0;
 		const say = (o) => ws.readyState === 1 && ws.send(JSON.stringify(o));
 		const note = (what) => (log[token] ||= []).push({ conn: n, what, at: Date.now() });
-		say({ op: 10, d: { heartbeat_interval: beatEvery } });
+		// "mute": the first connection opens and never says hello
+		if (mute) mute = false;
+		else say({ op: 10, d: { heartbeat_interval: beatEvery } });
 		ws.on("message", (raw) => {
 			let m;
 			try {
@@ -55,6 +58,7 @@ async function gateway() {
 				say({ op: 0, t: "READY", s: 1, d: { session_id: `s-${token}`, resume_gateway_url: `ws://127.0.0.1:${port}`, user: { id: "1", username: "test" } } });
 				say({ op: 0, t: "HELLO_TEST", s: 2, d: { conn: n } });
 				if (n === 1) {
+					if (token === "notjson") setTimeout(() => (ws.send("<html>oops</html>"), ws.send("5"), say({ op: 0, t: "BACK", s: 3, d: {} })), 50);
 					if (token === "drop") setTimeout(() => ws.terminate(), 50);
 					if (token === "reconnect") setTimeout(() => say({ op: 7, d: null }), 50);
 					if (token === "invalid") setTimeout(() => say({ op: 9, d: false }), 50);
@@ -100,7 +104,7 @@ $endafter
 
 function run(dir, port) {
 	return new Promise((done) => {
-		const p = spawn(naja, ["run", path.join(dir, "main.naja")], { cwd: dir, env: { ...process.env, DISCORD_NAJA_GATEWAY: `ws://127.0.0.1:${port}` } });
+		const p = spawn(naja, ["run", path.join(dir, "main.naja")], { cwd: dir, env: { ...process.env, DISCORD_NAJA_GATEWAY: `ws://127.0.0.1:${port}`, DISCORD_NAJA_HELLO: "1" } });
 		let out = "";
 		p.stdout.on("data", (d) => (out += d));
 		p.stderr.on("data", (d) => (out += d));
@@ -121,6 +125,10 @@ const cases = [
 	["reconnect", 6, ["event BACK"], ["closed 4000", "resume s-reconnect 2"], ["timed out"]],
 	["invalid", 8, ["event BACK"], ["identify"], ["resume", "timed out"]],
 	["noack", 6, ["event BACK"], ["closed 4000", "resume s-noack 2"], ["timed out"]],
+	// opens and never says hello: the bot closes it and tries again
+	["mute", 8, ["event READY"], ["identify"], ["stopped:"]],
+	// a message that is not JSON is skipped, and the next one is still heard
+	["notjson", 3, ["event BACK", "skipped a message from Discord that it could not read"], ["identify"], ["N2", "timed out"]],
 	// drops before the first heartbeat must not leave a second heartbeat running
 	["early", 15, ["event RESUMED", "timed out"], ["resume s-early 2", "beat"], ["stopped:"]],
 	// 900 logins already today: the bot stops instead of logging in again
@@ -133,6 +141,7 @@ fs.cpSync(path.join(ext, "core"), path.join(root, "core"), { recursive: true });
 let failed = 0;
 for (const [token, seconds, outs, logs, nots] of cases) {
 	beatEvery = token === "early" ? SLOW_BEAT : BEAT;
+	mute = token === "mute";
 	bot(root, token, seconds);
 	const logins = path.join(root, ".discord-naja", "logins.json");
 	fs.rmSync(logins, { force: true });
@@ -155,7 +164,7 @@ for (const [token, seconds, outs, logs, nots] of cases) {
 	}
 	// the bot's own log says why it reconnected
 	const said = fs.existsSync(gwlog) ? fs.readFileSync(gwlog, "utf8") : "";
-	const want = { drop: ["ready (new session)", "closed:", "resumed"], reconnect: ["op 7"], invalid: ["op 9"] }[token] || [];
+	const want = { drop: ["ready (new session)", "closed:", "resumed"], reconnect: ["op 7"], invalid: ["op 9"], mute: ["closed: 4000 Discord did not say hello"], notjson: ["skipped a message that is not JSON (17 letters)"] }[token] || [];
 	for (const w of want) if (!said.includes(w)) miss.push(`gateway.log lacks "${w}"`);
 	console.log(`${miss.length ? "FAIL" : "ok  "} ${token}${miss.length ? `: ${miss.join("; ")}\n--- output:\n${out}--- gateway:\n${log}` : ""}`);
 	if (miss.length) failed++;
