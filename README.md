@@ -12,6 +12,8 @@ $embedTitle[Coins sent]
 $embedText[<@$option[member]> got $option[amount] coins from $username.]
 ```
 
+**Status:** 0.1 is being tested and is not in `njim` yet. Until it is released, `njim` still gives you 0.0.7, which works differently from this page.
+
 Discord.naja 0.1 needs the Najova Workbench Build (`njim channel wb`) until the functions it uses reach the Release Candidate.
 
 ## Start a bot
