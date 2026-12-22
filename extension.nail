@@ -9,6 +9,14 @@ najova: "1.0"
 workbench: true
 needs:
 > "network"
+> "files:write"
+> "settings:DISCORD_TOKEN"
+> "settings:DISCORD_NAJA_GATEWAY"
+> "settings:DISCORD_NAJA_HELLO"
+> "settings:DISCORD_NAJA_API"
+> "settings:DISCORD_CANVAS_COLOUR"
+> "settings:DISCORD_CANVAS_BACKGROUND"
+> "stop"
 blocks:
   slash: "option choice"
   prefix: "alias"
