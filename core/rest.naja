@@ -6,7 +6,7 @@ $-- Rate limits (owner 2026-12-17, "All Najova, tested hard"): each answer says 
 $-- when the bucket fills again; a call waits when its bucket is empty instead of being refused. A 429 answer is waited
 $-- out and tried again (three times at most), and a global limit holds every call until it ends. Discord bans an IP for
 $-- an hour after 10,000 refused calls in 10 minutes, so this never sends a call it knows will be refused.
-$private[token;api;routes;buckets;globalUntil;waitFor;routeOf]
+$private[token;api;routes;buckets;globalUntil;waitFor;routeOf;topOf;forget;askDiscord]
 
 $let[api;https://discord.com/api/v10]
 $if[$env[DISCORD_NAJA_API] != nil]
@@ -40,12 +40,50 @@ $function[routeOf;method;path]
   $return[$get[out]]
 $endfunction
 
+$-- The channel, server or webhook a path is about. Discord's name for a bucket leaves it out, but each has its own.
+$function[topOf;path]
+  $let[parts;$split[$item[$split[$get[path];?];1];/]]
+  $if[$count[$get[parts]] < 3]
+    $return[]
+  $endif
+  $let[top;$item[$get[parts];2]/$item[$get[parts];3]]
+  $if[$item[$get[parts];2] == "webhooks" && $count[$get[parts]] > 3]
+    $set[top;$get[top]/$item[$get[parts];4]]
+  $endif
+  $return[$get[top]]
+$endfunction
+
+$-- Every answer to a command is a route of its own, so the ones whose bucket is full again are forgotten now and then.
+$function[forget]
+  $if[$count[$keys[$get[routes]]] < 1000]
+    $return
+  $endif
+  $let[keptRoutes;$table[]]
+  $let[keptBuckets;$table[]]
+  $each[r;$keys[$get[routes]]]
+    $let[name;$item[$get[routes];$get[r]]]
+    $let[b;$item[$get[buckets];$get[name]]]
+    $if[$get[b] != nil && $get[b.fillsAt] > $now]
+      $insert[$get[keptRoutes];$get[r];$get[name]]
+      $insert[$get[keptBuckets];$get[name];$get[b]]
+    $endif
+  $endeach
+  $set[routes;$get[keptRoutes]]
+  $set[buckets;$get[keptBuckets]]
+$endfunction
+
 $-- Waits until a time ($now seconds) has passed.
 $function[waitFor;until]
   $let[left;$get[until] - $now]
   $if[$get[left] > 0]
     $wait[$get[left]]
   $endif
+$endfunction
+
+$-- The web request itself, in a Najoutine of its own: a $fetch gives way to the rest of the bot only in one, so a slow
+$-- answer to one command does not hold up the others.
+$function[askDiscord;url;options]
+  $return[$fetch[$get[url];$get[options]]]
 $endfunction
 
 $-- One call to Discord. body: a table or list (sent as JSON), or nil.
@@ -76,7 +114,7 @@ $function[request;method;path;body;reason]
       $insert[$get[headers];Content-Type;application/json]
       $set[options.body;$toJson[$get[body]]]
     $endif
-    $let[got;$fetch[$get[api]$get[path];$get[options]]]
+    $let[got;$await[$spawn[askDiscord;$get[api]$get[path];$get[options]]]]
     $let[h;$get[got.headers]]
     $let[data;nil]
     $if[$get[got.text] != nil && $get[got.text] != ""]
@@ -89,6 +127,8 @@ $function[request;method;path;body;reason]
     $-- what this answer says about its bucket
     $let[name;$item[$get[h];x-ratelimit-bucket]]
     $if[$get[name] != nil]
+      $set[name;$get[name] $topOf[$get[path]]]
+      $forget
       $insert[$get[routes];$get[route];$get[name]]
       $let[left;$number[$item[$get[h];x-ratelimit-remaining]]]
       $let[after;$number[$item[$get[h];x-ratelimit-reset-after]]]

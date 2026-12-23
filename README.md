@@ -54,6 +54,8 @@ A file can also be in a folder inside these, like `commands/fun/joke.naja`. Its 
 
 What the bot does itself starts no events, so a bot can't answer itself forever. The two role events need the View Audit Log permission. Boosts are seen when the server's settings post a message for them.
 
+Discord doesn't say who was affected by some bigger changes, so these start no event: a moderator clearing every reaction from a message, many messages deleted together, and a role being deleted.
+
 ## Changing a message
 
 `$editMessage` on a line of its own in a button's, menu's or form's file changes the message the button is on. The rest of the file says what it becomes, and what the file leaves out goes away.
@@ -105,7 +107,7 @@ variables:
 
 Warnings kept per member, an automatic timeout after so many, and a log channel. `$warn[userID;reason]` warns someone and gives how many warnings they have now, `$warnings` or `$warnings[userID]` counts them, `$clearWarnings[userID]` clears them and `$modLog[words]` writes a line in the log channel.
 
-`$clearMessages[count;userID;reason]` deletes the last messages in the channel, up to 100, and gives how many went. With a user ID it deletes only that person's. Pinned messages stay, and so do those older than two weeks, which Discord doesn't let bots delete together. The bot needs the Manage Messages and Read Message History permissions.
+`$clearMessages[count;userID;reason]` deletes the last messages in the channel, up to 100, and gives how many went. With a user ID it deletes only that person's. Pinned messages stay, and so do those older than two weeks, which Discord doesn't let bots delete together. In a button's file, the message with the button stays too. The bot needs the Manage Messages and Read Message History permissions.
 
 Settings in config.NAIL:
 

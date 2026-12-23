@@ -13,6 +13,10 @@ Needed for Najova 1.0.0-wb.4 and newer: 0.1.0 stops there before the bot logs in
 - `$message`, `$word` and `$wordCount` work in `$event[message]` files. Before, they were empty there.
 - `$displayName` works in direct messages and when someone joins. Before, it stopped with a mistake.
 - `$username`, `$displayName` and `$avatar` work in events where Discord sends only an ID, like a reaction.
+- In events, `$displayName` is the person's name in that server.
+- A slow answer from Discord no longer holds up the bot's other commands, and a busy channel no longer slows down the others.
+- When Discord refuses an answer, the person is told that something went wrong. Before, they got nothing.
+- Reactions in direct messages start events too.
 - The bot's own messages and reactions no longer start events.
 - A mistake in a command that uses `$sendTo` or `$dm` is told only to the person who used it, and one in an event is only printed for you.
 

@@ -26,6 +26,9 @@ const rest = http.createServer((req, res) => {
 		const json = (o, code = 200) => (res.writeHead(code, { "content-type": "application/json" }), res.end(JSON.stringify(o)));
 		if (req.method === "GET" && req.url.startsWith("/channels/c1/messages?")) return json(history);
 		if (req.method === "GET" && req.url.startsWith("/channels/c-shut/messages?")) return json({ message: "Missing Access", code: 50001 }, 403);
+		if (req.method === "GET" && req.url === "/guilds/g1/members/222") return json({ nick: "Patty (raids)", user: { id: "222", username: "pat", global_name: "Pat" } });
+		if (req.url === "/channels/c-slow/messages") return setTimeout(() => json({ id: "slowone", channel_id: "c-slow" }), 2600);
+		if (req.method === "POST" && /callback$/.test(req.url) && body.includes("too many")) return json({ message: "Invalid Form Body", code: 50035 }, 400);
 		if (req.method === "GET" && req.url === "/users/222") return json({ id: "222", username: "pat", global_name: "Pat" });
 		if (req.method === "PATCH" && req.url.endsWith("/messages/404")) return json({ message: "Unknown Message", code: 10008 }, 404);
 		if (req.method === "PATCH" || req.method === "POST") return json({ id: "sent" + calls.length, channel_id: "c1" });
@@ -72,6 +75,12 @@ put("buttons/slow.naja", "$buttonPress[slow]\n$editMessage\n$wait[2.4]\n$say[Too
 put("buttons/late.naja", "$buttonPress[late]\n$wait[2.4]\n$editMessage\n$say[Changed late]\n");
 put("buttons/slowno.naja", "$buttonPress[slowno]\n$editMessage\n$wait[2.4]\n$onlyIf[false;Not for you.]\n");
 put("buttons/no.naja", "$buttonPress[no]\n$editMessage\n$say[never seen]\n$addButton[Never;never]\n$onlyIf[false;Not for you.]\n");
+put("buttons/lateno.naja", "$buttonPress[lateno]\n$editMessage\n$deleteAfter[1]\n$wait[2.4]\n$onlyIf[false;Not for you.]\n");
+put("buttons/wipe.naja", "$buttonPress[wipe]\n$hidden\n$say[Wiped $clearMessages[2]]\n");
+put("slash/far.naja", "$slash[far;Say it in a slow channel]\n$sendTo[c-slow]\n$say[Far away]\n");
+put("slash/refused.naja", "$slash[refused;An answer Discord refuses]\n$say[too many]\n");
+put("slash/rows.naja", "$slash[rows;Five menus and a button]\n$addMenu[a]\n$menuOption[x]\n$addMenu[b]\n$menuOption[x]\n$addMenu[c]\n$menuOption[x]\n$addMenu[d]\n$menuOption[x]\n$addMenu[e]\n$menuOption[x]\n$addButton[Back;page:1]\n");
+put("slash/pizza.naja", "$slash[pizza;A poll with a server emoji]\n$addPoll[Dinner?]\n$pollAnswer[Pizza;<:pizza:123456789012345678>]\n$pollAnswer[Pasta;🍝]\n");
 put("buttons/oops.naja", "$buttonPress[oops]\n$editMessage\n$say[never seen]\n$say[$item[$list[1];5] + 1]\n");
 put("buttons/remove.naja", "$buttonPress[remove]\n$deleteMessage\n$hidden\n$say[Removed $messageID.]\n");
 put("buttons/exact.naja", "$buttonPress[page:exact]\n$say[The exact one, $picked]\n");
@@ -102,19 +111,21 @@ p.stdout.on("data", (d) => (out += d));
 p.stderr.on("data", (d) => (out += d));
 const until = async (ok, ms = 4000) => { for (const end = Date.now() + ms; Date.now() < end; await wait(25)) { const r = ok(); if (r) return r; } return null; };
 await until(() => out.includes("is online with"), 10000);
+if (!identify) { console.log(out); process.exit(1); }
 
 let failed = 0, count = 0;
 const check = (name, ok, extra) => { count++; if (!ok) failed++; console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : `  (${JSON.stringify(extra)})`}`); };
 const back = (id) => calls.filter((c) => c.path === `/interactions/${id}/${id}tok/callback`);
 const base = (id, type, data, more = {}) => ({ id, token: id + "tok", type, guild_id: "g1", channel_id: "c1", member: { user, permissions: "8192" }, data, ...more });
-const press = (id, custom_id) => event("INTERACTION_CREATE", base(id, 3, { custom_id, component_type: 2 }, { message: { id: "900", channel_id: "c1" } }));
+const press = (id, custom_id, more = {}) => event("INTERACTION_CREATE", base(id, 3, { custom_id, component_type: 2 }, { message: { id: "900", channel_id: "c1", ...more } }));
 const slash = (id, name, options = [], more) => event("INTERACTION_CREATE", base(id, 2, { name, options }, more));
 const logged = () => calls.filter((c) => c.path === "/channels/c-log/messages").map((c) => c.body.content);
 
-check("asks for the events its files need, and no more", identify.intents === 1 + 2 + 4 + 512 + 1024 + 4096 + 32768, identify.intents);
+check("asks for the events its files need, and no more", identify.intents === 1 + 2 + 4 + 512 + 1024 + 4096 + 8192 + 32768, identify.intents);
 
 // ---- $editMessage as an answer
 press("sl1", "slow"), press("la1", "late"), press("sn1", "slowno");
+press("ln1", "lateno"), press("lp1", "late", { flags: 64 }), slash("far1", "far"), slash("ref1", "refused"), slash("row1", "rows"), slash("piz1", "pizza");
 press("p1", "page:2"), press("p2", "claim"), press("p3", "quiet"), press("p4", "no"), press("p5", "oops"), press("p6", "remove"), press("p7", "page:exact"), press("p8", "nothing:3");
 slash("e1", "edit"), slash("e2", "gonemsg"), slash("e3", "alone"), slash("e4", "private"), slash("e5", "both");
 event("INTERACTION_CREATE", base("f1", 5, { custom_id: "note:55", components: [{ type: 1, components: [{ type: 4, custom_id: "text", value: "hi" }] }] }));
@@ -146,6 +157,15 @@ const lateOnes = calls.filter((c) => c.method === "PATCH" && c.path === "/channe
 check("$editMessage after 2 seconds takes the thinking line away and still changes the message", a("la1")?.type === 5 && calls.some((c) => c.method === "DELETE" && c.path === "/webhooks/555/la1tok/messages/@original") && lateOnes[1]?.body.content === "Changed late", lateOnes);
 const no = calls.find((c) => c.path === "/webhooks/555/sn1tok");
 check("a slow one that stops leaves the message and tells only the person", a("sn1")?.type === 6 && no?.method === "POST" && no.body.content === "Not for you." && no.body.flags === 64 && !patch("/webhooks/555/sn1tok/messages/@original"), no);
+const private_ = await until(() => calls.find((c) => c.path === "/webhooks/555/lp1tok"));
+check("$editMessage after 2 seconds on a message only one person sees gives them the new one", private_?.method === "POST" && private_.body.content === "Changed late" && private_.body.flags === 64 && lateOnes.length === 2, private_);
+await until(() => calls.some((c) => c.method === "DELETE" && c.path.startsWith("/webhooks/555/ln1tok/messages/")));
+check("$deleteAfter takes away the private answer, not the message the button is on", calls.filter((c) => c.method === "DELETE" && c.path.startsWith("/webhooks/555/ln1tok/")).every((c) => /messages\/sent\d+$/.test(c.path)), calls.filter((c) => c.path.includes("ln1tok")));
+const far = await until(() => patch("/webhooks/555/far1tok/messages/@original"));
+check("a slow channel: the person is told in time that the bot is thinking, then that it was sent", back("far1").length === 1 && a("far1").type === 5 && a("far1").data.flags === 64 && far?.content === "Sent.", [back("far1"), far]);
+check("an answer Discord refuses still leaves the person a word", back("ref1").length === 2 && back("ref1")[1].body.data.content === "Something went wrong in this command." && back("ref1")[1].body.data.flags === 64 && out.includes("could not answer /refused (400): Invalid Form Body"), back("ref1"));
+check("a button after five menus is a mistake, not an answer Discord refuses", a("row1")?.data.content === "Something went wrong in this command." && out.includes("An answer can have five rows at most: 25 buttons"), a("row1"));
+check("a poll answer takes a server's own emoji by its ID", JSON.stringify(a("piz1")?.data.poll.answers.map((x) => x.poll_media.emoji)) === '[{"id":"123456789012345678"},{"name":"🍝"}]', a("piz1"));
 
 // ---- $clearMessages
 const m = (id, author = "111", pinned = false) => ({ id, pinned, author: { id: author } });
@@ -169,6 +189,9 @@ check("a number out of range, someone without the permission and a closed channe
 event("MESSAGE_CREATE", said("m3", "!wipe"));
 const wiped = await until(() => calls.find((c) => c.body?.message_reference?.message_id === "m3"));
 check("in a prefix command it counts the messages above the command", wiped?.body.content === "Wiped 2" && calls.some((c) => c.path.endsWith("&before=m3")), wiped?.body);
+history = [m(n1), m("900", "999"), m(n2, "222"), m(n4)];
+press("w1", "wipe"); await until(() => back("w1").length);
+check("from a button: the newest ones up to the press, and never the message the button is on", a("w1")?.data.content === "Wiped 2" && calls.some((c) => c.path.endsWith("&before=w1")) && JSON.stringify(bulk().at(-1).body.messages) === JSON.stringify([n1, n2]), [a("w1"), bulk().at(-1)]);
 
 // ---- polls
 const poll = (id, answers, more = []) => slash(id, "poll", [{ name: "question", type: 3, value: "Dinner?" }, { name: "answers", type: 3, value: answers }, ...more]);
@@ -188,6 +211,7 @@ react("MESSAGE_REACTION_REMOVE", "222", "777000777000777001", "👍");
 react("MESSAGE_REACTION_REMOVE", "222", "5", "👍");
 event("MESSAGE_UPDATE", { ...said("m9", "fixed my typo"), edited_timestamp: "2026-12-23T10:00:00Z" });
 event("MESSAGE_UPDATE", { ...said("m9", "only a link preview"), edited_timestamp: null });
+event("MESSAGE_UPDATE", { ...said("m9", "the same edit, now with its link preview"), edited_timestamp: "2026-12-23T10:00:00Z" });
 event("MESSAGE_UPDATE", { ...said("m9", "by the bot"), edited_timestamp: "2026-12-23T10:00:00Z", author: { id: "999", username: "TestBot", bot: true } });
 entry({ changes: [{ key: "$add", new_value: [{ id: "r1", name: "One" }, { id: "r2", name: "Two" }] }] });
 entry({ changes: [{ key: "$remove", new_value: [{ id: "r3", name: "Three" }] }] });
@@ -200,9 +224,9 @@ event("MESSAGE_CREATE", said("m11", "good morning all"));
 await until(() => logged().some((l) => l === "message: good morning all"));
 await wait(500);
 const l = logged();
-const roles = calls.filter((c) => c.path.startsWith("/guilds/g1/members/")).map((c) => `${c.method} ${c.path} ${c.reason}`);
+const roles = calls.filter((c) => c.method !== "GET" && c.path.startsWith("/guilds/g1/members/")).map((c) => `${c.method} ${c.path} ${c.reason}`);
 check("the reaction role templates give and take back the role, for that message and emoji only, and never to the bot", JSON.stringify(roles) === JSON.stringify(["PUT /guilds/g1/members/222/roles/888000888000888001 Reaction%20role", "DELETE /guilds/g1/members/222/roles/888000888000888001 Reaction%20role"]), roles);
-check("reactionRemoved: the person's name is asked from Discord", l.includes("reactionRemoved: pat Pat 👍 777000777000777001"), l);
+check("reactionRemoved: the person's name in the server is asked from Discord", l.includes("reactionRemoved: pat Patty (raids) 👍 777000777000777001"), l);
 check("the bot's own reactions start nothing", l.filter((x) => x.startsWith("reaction:")).length === 2, l);
 check("edited: a person's edit only, with its words", JSON.stringify(l.filter((x) => x.startsWith("edited:"))) === '["edited: sam wrote fixed my typo, first fixed, 3 words"]', l);
 check("roleGiven once for each role, roleTaken, and not for the bot's own", JSON.stringify(l.filter((x) => x.startsWith("role")).sort()) === '["roleGiven: 222 pat got r1","roleGiven: 222 pat got r2","roleTaken: 222 lost r3"]', l);

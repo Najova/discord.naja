@@ -11,7 +11,7 @@ $--
 $-- What a command says is sent when its file ends. Each file in the project's commands/ folder is loaded by $botStart.
 $use[core/gateway;gateway]
 $use[core/rest;rest]
-$private[commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp;vars;defaults;varsFile;loadVars;saveVars;defaultOf;whoseVar;buttons;cooldowns;guilds;isAdmin;styleOf;events;eventOf;runEvents;handle;permsOf;permBit;here;loading;wrong;badName;afterPrefix;firstWrong;deferLater;channels;guildOf;dmChannel;menus;forms;act;packagesOn;config;loadFolder;strayHeads;alreadyMade;gone;toldGone;registered;saidOnline;labelOf;whyNot;servers;presence;modSetting;messageAt;messageOf;who;forID;onlyThem;runRoles;youngMessage]
+$private[editTimes;onlySeen;sorry;roomForButton;commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp;vars;defaults;varsFile;loadVars;saveVars;defaultOf;whoseVar;buttons;cooldowns;guilds;isAdmin;styleOf;events;eventOf;runEvents;handle;permsOf;permBit;here;loading;wrong;badName;afterPrefix;firstWrong;deferLater;channels;guildOf;dmChannel;menus;forms;act;packagesOn;config;loadFolder;strayHeads;alreadyMade;gone;toldGone;registered;saidOnline;labelOf;whyNot;servers;presence;modSetting;messageAt;messageOf;who;forID;onlyThem;runRoles;youngMessage]
 
 $-- name -> the command: name, about, options (slash) and its body
 $let[loading;nil]
@@ -39,6 +39,8 @@ $let[vars;$table[bot;$table[];users;$table[];servers;$table[];members;$table[]]]
 $let[toldGone;$table[]]
 $let[registered;false]
 $let[saidOnline;false]
+$-- when each edited message was last edited
+$let[editTimes;$table[]]
 $let[defaults;$table[]]
 $let[varsFile;.discord-naja/vars.json]
 
@@ -396,7 +398,8 @@ $function[botStart;token;server]
     $set[intents;$get[intents] + 2]
   $endif
   $if[$item[$get[events];MESSAGE_REACTION_ADD] != nil || $item[$get[events];MESSAGE_REACTION_REMOVE] != nil]
-    $set[intents;$get[intents] + 1024]
+    $-- in servers and in direct messages
+    $set[intents;$get[intents] + 1024 + 8192]
   $endif
   $-- roles given and taken come from the audit log (the bot needs the View Audit Log permission)
   $if[$item[$get[events];ROLE_GIVEN] != nil || $item[$get[events];ROLE_TAKEN] != nil]
@@ -570,8 +573,15 @@ $function[handle;name;data]
     $return
   $endif
   $-- Discord also calls it an update when a link in a message gets its preview: only a person's edit has a time
-  $if[$get[name] == "MESSAGE_UPDATE" && $get[data.edited_timestamp] == nil]
-    $return
+  $if[$get[name] == "MESSAGE_UPDATE"]
+    $if[$get[data.edited_timestamp] == nil || $item[$get[editTimes];$get[data.id]] == $get[data.edited_timestamp]]
+      $return
+    $endif
+    $-- an edited message whose link gets its preview comes again with the same time: that is no new edit
+    $if[$count[$keys[$get[editTimes]]] >= 1000]
+      $set[editTimes;$table[]]
+    $endif
+    $insert[$get[editTimes];$get[data.id];$get[data.edited_timestamp]]
   $endif
   $-- a boost is a message Discord writes in the server's system channel (types 8 to 11)
   $if[$get[name] == "MESSAGE_CREATE" && $get[data.type] != nil]
@@ -813,6 +823,37 @@ $function[answerOf;ctx]
 $endfunction
 
 $function[reply;ctx]
+  $let[a;$answerOf[$get[ctx]]]
+  $let[said;$count[$get[ctx.lines]] + $count[$get[ctx.embeds]] + $count[$get[ctx.buttons]] + $count[$get[ctx.menus]] > 0 || $get[ctx.poll] != nil]
+  $let[asked;$get[ctx.kind] == "slash" || $get[ctx.kind] == "button"]
+  $-- what goes to another message or channel goes first: that can take a while, and until it is done the person can
+  $-- still be told the bot is thinking
+  $if[$get[asked] && $get[said] && $get[ctx.form] == nil && $get[ctx.edits] != "here"]
+    $if[$get[ctx.edits] != nil]
+      $set[ctx.hidden;true]
+      $let[changed;$rest.request[PATCH;$get[ctx.edits];$get[a]]]
+      $set[a;$table[content;Changed.]]
+      $if[$get[changed.ok] != true]
+        $set[a.content;I could not change that message.]
+        $print[Discord.naja could not change a message for $get[ctx.label] ($get[changed.status]): $whyNot[$get[changed]]]
+      $endif
+    $else
+      $if[$get[ctx.dm] != nil]
+        $let[to;$dmChannel[$get[ctx.dm]]]
+        $if[$get[to] != nil]
+          $set[ctx.target;$get[to]]
+        $endif
+      $endif
+      $if[$get[ctx.target] != nil]
+        $set[ctx.hidden;true]
+        $let[sent;$rest.request[POST;/channels/$get[ctx.target]/messages;$get[a]]]
+        $set[a;$table[content;Sent.]]
+        $if[$get[sent.ok] != true]
+          $set[a.content;Could not send it there.]
+        $endif
+      $endif
+    $endif
+  $endif
   $set[ctx.answered;true]
   $while[$get[ctx.waiting] == "sending"]
     $wait[0.05]
@@ -820,12 +861,14 @@ $function[reply;ctx]
   $if[$get[ctx.form] != nil && $get[ctx.waiting] != "no"]
     $print[Discord.naja: a form has to be shown within 2 seconds, so show it before anything slow.]
     $set[ctx.form;nil]
-    $set[ctx.lines;$list[This took too long. Please try again.]]
+    $set[a;$table[content;This took too long. Please try again.]]
+    $set[said;true]
     $set[ctx.hidden;true]
   $endif
-  $let[a;$answerOf[$get[ctx]]]
-  $let[said;$count[$get[ctx.lines]] + $count[$get[ctx.embeds]] + $count[$get[ctx.buttons]] + $count[$get[ctx.menus]] > 0 || $get[ctx.poll] != nil]
   $let[got;nil]
+  $-- where the answer is, for $deleteAfter: nil when it is the message Discord gives back
+  $let[at;nil]
+  $let[token;/webhooks/$get[appID]/$get[ctx.data.token]/messages]
   $if[$get[ctx.form] != nil]
     $if[$get[ctx.kind] != "slash" && $get[ctx.kind] != "button"]
       $print[Discord.naja: a form can only be shown by a slash command, a button or a menu, not a $get[ctx.kind].]
@@ -836,6 +879,7 @@ $function[reply;ctx]
     $-- the message the button is on becomes the answer; with nothing said it stays as it is
     $let[hook;/webhooks/$get[appID]/$get[ctx.data.token]/messages/@original]
     $set[got;$table[ok;true]]
+    $set[at;$get[hook]]
     $if[$get[ctx.waiting] == "no"]
       $let[back;$table[type;6]]
       $if[$get[said]]
@@ -849,8 +893,14 @@ $function[reply;ctx]
     $else
       $-- $editMessage came after 2 seconds, so Discord shows "thinking" under it: take that away first
       $rest.request[DELETE;$get[hook];nil]
-      $if[$get[said]]
-        $set[got;$rest.request[PATCH;/channels/$get[ctx.data.channel_id]/messages/$get[ctx.data.message.id];$get[a]]]
+      $set[at;/channels/$get[ctx.data.channel_id]/messages/$get[ctx.data.message.id]]
+      $if[$get[said] && $onlySeen[$get[ctx.data.message]]]
+        $-- a message only one person sees can't be changed this late: they get the new one under it
+        $set[a.flags;64]
+        $set[got;$rest.request[POST;/webhooks/$get[appID]/$get[ctx.data.token];$get[a]]]
+        $set[at;$get[token]/$get[got.data.id]]
+      $elseif[$get[said]]
+        $set[got;$rest.request[PATCH;$get[at];$get[a]]]
       $endif
     $endif
   $elseif[$get[ctx.kind] == "slash" || $get[ctx.kind] == "button"]
@@ -859,41 +909,22 @@ $function[reply;ctx]
       $set[a.content;Done.]
       $set[ctx.hidden;true]
     $endif
-    $if[$get[ctx.edits] != nil && $get[said]]
-      $let[changed;$rest.request[PATCH;$get[ctx.edits];$get[a]]]
-      $set[a;$table[content;Changed.]]
-      $set[ctx.hidden;true]
-      $if[$get[changed.ok] != true]
-        $set[a.content;I could not change that message.]
-        $print[Discord.naja could not change a message for $get[ctx.label] ($get[changed.status]): $whyNot[$get[changed]]]
-      $endif
-    $elseif[$get[ctx.dm] != nil && $get[said]]
-      $let[to;$dmChannel[$get[ctx.dm]]]
-      $if[$get[to] != nil]
-        $set[ctx.target;$get[to]]
-      $endif
-    $endif
-    $if[$get[ctx.edits] == nil && $get[ctx.target] != nil && $get[said]]
-      $let[sent;$rest.request[POST;/channels/$get[ctx.target]/messages;$get[a]]]
-      $set[a;$table[content;Sent.]]
-      $set[ctx.hidden;true]
-      $if[$get[sent.ok] != true]
-        $set[a.content;Could not send it there.]
-      $endif
-    $endif
     $if[$get[ctx.hidden] == true]
       $set[a.flags;64]
     $endif
     $let[hook;/webhooks/$get[appID]/$get[ctx.data.token]]
+    $set[at;$get[token]/@original]
     $if[$get[ctx.waiting] == "no"]
       $set[got;$rest.request[POST;/interactions/$get[ctx.data.id]/$get[ctx.data.token]/callback;$table[type;4;data;$get[a]]]]
     $elseif[$get[ctx.waiting] == "here"]
       $-- the button's message stays as it is, and this goes under it
       $set[got;$rest.request[POST;$get[hook];$get[a]]]
+      $set[at;$get[token]/$get[got.data.id]]
     $elseif[$get[ctx.waiting] == "yes" && $get[ctx.hidden] == true]
       $-- everyone sees the thinking one: take it away, then answer only the person
       $rest.request[DELETE;$get[hook]/messages/@original;nil]
       $set[got;$rest.request[POST;$get[hook];$get[a]]]
+      $set[at;$get[token]/$get[got.data.id]]
     $else
       $set[got;$rest.request[PATCH;$get[hook]/messages/@original;$get[a]]]
     $endif
@@ -922,21 +953,43 @@ $function[reply;ctx]
   $endif
   $if[$get[got.ok] != true]
     $print[Discord.naja could not answer $get[ctx.label] ($get[got.status]): $whyNot[$get[got]]]
+    $-- Discord did not take what the answer is made of: the person still gets a word instead of nothing
+    $if[$get[asked] && $get[got.status] == 400]
+      $sorry[$get[ctx]]
+    $endif
     $return
   $endif
   $-- $deleteAfter: the answer goes away after a while
   $if[$get[ctx.deleteAfter] != nil]
     $let[after;$get[ctx.deleteAfter]]
-    $let[path;/channels/$get[got.data.channel_id]/messages/$get[got.data.id]]
-    $if[$get[ctx.kind] == "slash" || $get[ctx.kind] == "button"]
-      $set[path;/webhooks/$get[appID]/$get[ctx.data.token]/messages/@original]
-      $if[$get[ctx.waiting] == "yes" && $get[ctx.hidden] == true]
-        $set[path;/webhooks/$get[appID]/$get[ctx.data.token]/messages/$get[got.data.id]]
-      $endif
+    $let[path;$get[at]]
+    $if[$get[path] == nil]
+      $set[path;/channels/$get[got.data.channel_id]/messages/$get[got.data.id]]
     $endif
     $after[$get[after]]
       $rest.request[DELETE;$get[path];nil]
     $endafter
+  $endif
+$endfunction
+
+$-- Whether only one person sees a message (Discord's flag 64).
+$function[onlySeen;message]
+  $if[$get[message.flags] == nil]
+    $return[false]
+  $endif
+  $return[$mod[$floor[$get[message.flags] / 64];2] == 1]
+$endfunction
+
+$-- A plain word to the person, in the place the refused answer would have had.
+$function[sorry;ctx]
+  $let[a;$table[content;Something went wrong in this command.;flags;64]]
+  $let[hook;/webhooks/$get[appID]/$get[ctx.data.token]]
+  $if[$get[ctx.waiting] == "no"]
+    $rest.request[POST;/interactions/$get[ctx.data.id]/$get[ctx.data.token]/callback;$table[type;4;data;$get[a]]]
+  $elseif[$get[ctx.waiting] == "private" || ($get[ctx.waiting] == "yes" && $get[ctx.hidden] != true && $get[ctx.edits] != "here")]
+    $rest.request[PATCH;$get[hook]/messages/@original;$table[content;$get[a.content]]]
+  $else
+    $rest.request[POST;$get[hook];$get[a]]
   $endif
 $endfunction
 
@@ -949,7 +1002,17 @@ $function[who]
     $return[$get[c]]
   $endif
   $if[$get[c.user.id] != nil && $get[c.user.username] == nil]
-    $let[got;$rest.request[GET;/users/$get[c.user.id];nil]]
+    $let[id;$get[c.user.id]]
+    $-- in a server: with their nickname there. Someone who left is only a user
+    $if[$get[c.data.guild_id] != nil]
+      $let[got;$rest.request[GET;/guilds/$get[c.data.guild_id]/members/$get[id];nil]]
+      $if[$get[got.ok] == true && $get[got.data.user] != nil]
+        $set[c.member;$get[got.data]]
+        $set[c.user;$get[got.data.user]]
+        $return[$get[c]]
+      $endif
+    $endif
+    $let[got;$rest.request[GET;/users/$get[id];nil]]
     $if[$get[got.ok] == true]
       $set[c.user;$get[got.data]]
     $endif
@@ -1395,15 +1458,20 @@ $-- usage: $addButton[label;id]
 $-- usage: $addButton[label;id;colour]
 $function[addButton;label;id;colour]
   $let[c;$here]
-  $if[$count[$get[c.buttons]] == 25]
-    $error[An answer can have 25 buttons at most.]
-  $endif
+  $roomForButton[$get[c]]
   $push[$get[c.buttons];$table[type;2;label;$get[label];custom_id;$get[id];style;$styleOf[$get[colour]]]]
+$endfunction
+
+$function[roomForButton;c]
+  $if[$count[$get[c.menus]] + $floor[$count[$get[c.buttons]] / 5] >= 5]
+    $error[An answer can have five rows at most: 25 buttons, or five fewer for each menu.]
+  $endif
 $endfunction
 
 $-- A button that opens a web page.
 $function[addLinkButton;label;url]
   $let[c;$here]
+  $roomForButton[$get[c]]
   $push[$get[c.buttons];$table[type;2;label;$get[label];url;$get[url];style;5]]
 $endfunction
 
@@ -1512,6 +1580,13 @@ $function[pollAnswer;words;emoji]
   $let[one;$table[text;$get[words]]]
   $if[$get[emoji] != nil && $get[emoji] != ""]
     $set[one.emoji;$table[name;$get[emoji]]]
+    $-- a server's own emoji, written like <:pizza:123>, goes by its ID
+    $if[$startsWith[$get[emoji];<] && $endsWith[$get[emoji];>]]
+      $let[parts;$split[$slice[$get[emoji];2;-2];:]]
+      $if[$count[$get[parts]] == 3]
+        $set[one.emoji;$table[id;$item[$get[parts];3]]]
+      $endif
+    $endif
   $endif
   $push[$get[c.poll.answers];$table[poll_media;$get[one]]]
 $endfunction
@@ -1692,8 +1767,8 @@ $function[editMessage;channelID;messageID;words]
 $endfunction
 
 $-- Deletes the last messages in the channel (100 at most), or only one person's among the last 100, and gives how many
-$-- went. Pinned messages stay, and so do those older than two weeks, which Discord does not delete this way. The bot
-$-- needs the Manage Messages and Read Message History permissions.
+$-- went. Pinned messages stay, and so do those older than two weeks, which Discord does not delete this way, and the
+$-- message a button is on. The bot needs the Manage Messages and Read Message History permissions.
 $-- usage: $clearMessages[count]
 $-- usage: $clearMessages[count;userID]
 $-- usage: $clearMessages[count;userID;reason]
@@ -1708,10 +1783,13 @@ $function[clearMessages;count;userID;reason]
     $return[0]
   $endif
   $let[path;/channels/$get[c.data.channel_id]/messages]
-  $-- the ones above the command, or above the message with the button
-  $let[from;$messageOf[$get[c]]]
-  $if[$get[from] == nil]
-    $set[from;$get[c.data.id]]
+  $-- the ones above the command. A button's message can be an old one: there it is the newest messages, up to the press
+  $let[from;$get[c.data.id]]
+  $let[own;nil]
+  $if[$get[c.kind] == "button"]
+    $set[own;$messageOf[$get[c]]]
+  $elseif[$messageOf[$get[c]] != nil]
+    $set[from;$messageOf[$get[c]]]
   $endif
   $let[got;$rest.request[GET;$get[path]?limit=100&before=$get[from];nil]]
   $if[$get[got.ok] != true]
@@ -1721,7 +1799,7 @@ $function[clearMessages;count;userID;reason]
   $let[ids;$list[]]
   $each[m;$get[got.data]]
     $let[theirs;$get[userID] == nil || $get[userID] == "" || $get[m.author.id] == $get[userID]]
-    $if[$count[$get[ids]] < $get[most] && $get[theirs] && $get[m.pinned] != true && $youngMessage[$get[m.id]]]
+    $if[$count[$get[ids]] < $get[most] && $get[theirs] && $get[m.id] != $get[own] && $get[m.pinned] != true && $youngMessage[$get[m.id]]]
       $push[$get[ids];$get[m.id]]
     $endif
   $endeach
