@@ -65,7 +65,7 @@ put("slash/poll.naja", template("slash/poll.naja"));
 const own = (text) => text.replace('$let[post;"123456789012345678"]', '$let[post;"777000777000777001"]').replace('$let[role;"123456789012345678"]', '$let[role;"888000888000888001"]');
 put("events/reaction-role.naja", own(template("events/reaction-role.naja")));
 put("events/reaction-role-back.naja", own(template("events/reaction-role-back.naja")));
-put("buttons/page.naja", "$buttonPress[page]\n$editMessage\n$embedTitle[Page $picked]\n$addButton[Next;page:$sum[$picked;1]]\n");
+put("buttons/page.naja", "$buttonPress[page]\n$editMessage\n$embedTitle[Page $picked]\n$if[$number[$picked] > 1]\n  $addButton[Back;page:$sum[$picked;-1]]\n$endif\n$addButton[Next;page:$sum[$picked;1]]\n");
 put("buttons/claim.naja", "$buttonPress[claim]\n$editMessage\n$say[Claimed by $username]\n");
 put("buttons/quiet.naja", "$buttonPress[quiet]\n$editMessage\n");
 put("buttons/slow.naja", "$buttonPress[slow]\n$editMessage\n$wait[2.4]\n$say[Took a while]\n");
@@ -122,7 +122,7 @@ const said = (id, content) => ({ id, channel_id: "c1", guild_id: "g1", type: 0, 
 event("MESSAGE_CREATE", said("m1", "!edit")), event("MESSAGE_CREATE", said("m2", "!words"));
 await until(() => ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "e1", "e2", "e3", "e4", "e5", "f1"].every((i) => back(i).length));
 const a = (id) => back(id)[0]?.body;
-check("a button's $editMessage changes its own message; page:2 runs $buttonPress[page] with $picked 2", a("p1")?.type === 7 && a("p1").data.embeds[0].title === "Page 2" && a("p1").data.content === "" && a("p1").data.components[0].components[0].custom_id === "page:3" && !a("p1").data.flags, a("p1"));
+check("a button's $editMessage changes its own message; page:2 runs $buttonPress[page] with $picked 2", a("p1")?.type === 7 && a("p1").data.embeds[0].title === "Page 2" && a("p1").data.content === "" && a("p1").data.components[0].components.map((x) => x.custom_id).join() === "page:1,page:3" && !a("p1").data.flags, a("p1"));
 check("what the answer does not have goes away (the button)", a("p2")?.type === 7 && a("p2").data.content === "Claimed by sam" && a("p2").data.components.length === 0 && a("p2").data.embeds.length === 0, a("p2"));
 check("with nothing said, the message stays as it is", a("p3")?.type === 6 && !a("p3").data, a("p3"));
 check("$onlyIf after $editMessage answers only the person and leaves the message", a("p4")?.type === 4 && a("p4").data.content === "Not for you." && a("p4").data.flags === 64 && !a("p4").data.components, a("p4"));

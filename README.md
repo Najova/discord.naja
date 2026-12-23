@@ -62,10 +62,13 @@ What the bot does itself starts no events, so a bot can't answer itself forever.
 $buttonPress[page]
 $editMessage
 $embedTitle[Page $picked]
+$if[$number[$picked] > 1]
+  $addButton[Back;page:$sum[$picked;-1]]
+$endif
 $addButton[Next;page:$sum[$picked;1]]
 ```
 
-A button's ID can carry a value after a `:`. The button `page:2` runs the `$buttonPress[page]` file, and `$picked` gives `2` there.
+A button's ID can carry a value after a `:`. The button `page:2` runs the `$buttonPress[page]` file, and `$picked` gives `2` there. It is text, so write `$number[$picked]` to compare it with a number.
 
 - `$editMessage[channelID;messageID]` changes a message the bot sent before, from any command.
 - `$editMessage[channelID;messageID;words]` changes only its words and leaves its embeds and buttons.
