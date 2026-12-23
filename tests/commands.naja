@@ -120,8 +120,10 @@ $test[prefix commands, buttons, menus, forms and events are taken]
   $formSent[report]
     $say[$field[what]]
   $endformSent
-  $event[join]
-    $say[Welcome]
-  $endevent
+  $each[name;$list[join;leave;message;edited;deleted;reaction;reactionRemoved;roleGiven;roleTaken;boost;ready]]
+    $event[$get[name]]
+      $say[Welcome]
+    $endevent
+  $endeach
   $expect[$botID;nil]
 $endtest

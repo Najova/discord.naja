@@ -25,7 +25,8 @@ $endfunction
 $-- A route as Discord counts it: the method and path, with the ids in it left out except the channel, server and
 $-- webhook ones (Discord gives each of those its own bucket).
 $function[routeOf;method;path]
-  $let[parts;$split[$get[path];/]]
+  $-- what comes after a ? is no part of it
+  $let[parts;$split[$item[$split[$get[path];?];1];/]]
   $let[out;$get[method]]
   $let[before;]
   $each[p;$get[parts]]

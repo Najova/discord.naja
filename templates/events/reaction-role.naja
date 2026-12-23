@@ -1,0 +1,9 @@
+$event[reaction]
+$-- Gives a role to anyone who reacts to one message. Put your own message ID, emoji and role ID in these lines
+$-- (right-click the message or the role in Discord > Copy ID), and use the same ones in reaction-role-back.naja.
+$let[post;"123456789012345678"]
+$let[sign;"👍"]
+$let[role;"123456789012345678"]
+$if[$messageID == $get[post] && $emoji == $get[sign]]
+  $giveRole[$get[role];$authorID;Reaction role]
+$endif

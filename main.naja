@@ -11,7 +11,7 @@ $--
 $-- What a command says is sent when its file ends. Each file in the project's commands/ folder is loaded by $botStart.
 $use[core/gateway;gateway]
 $use[core/rest;rest]
-$private[commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp;vars;defaults;varsFile;loadVars;saveVars;defaultOf;whoseVar;buttons;cooldowns;guilds;isAdmin;styleOf;events;eventOf;runEvents;handle;permsOf;permBit;here;loading;wrong;badName;afterPrefix;firstWrong;deferLater;channels;guildOf;dmChannel;menus;forms;act;packagesOn;config;loadFolder;strayHeads;alreadyMade;gone;toldGone;registered;saidOnline;labelOf;whyNot;servers;presence;modSetting;messageAt]
+$private[commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp;vars;defaults;varsFile;loadVars;saveVars;defaultOf;whoseVar;buttons;cooldowns;guilds;isAdmin;styleOf;events;eventOf;runEvents;handle;permsOf;permBit;here;loading;wrong;badName;afterPrefix;firstWrong;deferLater;channels;guildOf;dmChannel;menus;forms;act;packagesOn;config;loadFolder;strayHeads;alreadyMade;gone;toldGone;registered;saidOnline;labelOf;whyNot;servers;presence;modSetting;messageAt;messageOf;who;forID;onlyThem;runRoles;youngMessage]
 
 $-- name -> the command: name, about, options (slash) and its body
 $let[loading;nil]
@@ -188,21 +188,22 @@ $function[eventOf;word]
   $if[$get[word] == nil]
     $return[nil]
   $endif
-  $let[names;$table[join;GUILD_MEMBER_ADD;leave;GUILD_MEMBER_REMOVE;reaction;MESSAGE_REACTION_ADD;message;MESSAGE_CREATE;ready;READY;deleted;MESSAGE_DELETE]]
+  $let[names;$table[join;GUILD_MEMBER_ADD;leave;GUILD_MEMBER_REMOVE;reaction;MESSAGE_REACTION_ADD;message;MESSAGE_CREATE;ready;READY;deleted;MESSAGE_DELETE;edited;MESSAGE_UPDATE;reactionremoved;MESSAGE_REACTION_REMOVE;rolegiven;ROLE_GIVEN;roletaken;ROLE_TAKEN;boost;BOOST]]
   $return[$item[$get[names];$lower[$get[word]]]]
 $endfunction
 
-$-- $event[join] (or leave, reaction, message, deleted, ready), then its code. An event has no command to answer:
-$-- what it says goes to the channel it happened in, or where $sendTo points.
+$-- $event[join], then its code. The events: join, leave, message, edited, deleted, reaction, reactionRemoved, roleGiven,
+$-- roleTaken, boost and ready. An event has no command to answer: what it says goes to the channel it happened in, or
+$-- where $sendTo points. What the bot does itself starts no event.
 $-- usage: $event[name]
 $function[block_event;args;heads;body]
   $if[$item[$!args;1] == nil]
-    $error[\$event needs the event, like \$event\[join\]: join, leave, reaction, message, deleted or ready.]
+    $error[\$event needs the event, like \$event\[join\]: join, leave, message, edited, deleted, reaction, reactionRemoved, roleGiven, roleTaken, boost or ready.]
   $endif
   $let[word;$lower[$item[$!args;1]]]
   $let[t;$eventOf[$get[word]]]
   $if[$get[t] == nil]
-    $error[\$event\[$get[word]\] is not an event: use join, leave, reaction, message, deleted or ready.]
+    $error[\$event\[$get[word]\] is not an event: use join, leave, message, edited, deleted, reaction, reactionRemoved, roleGiven, roleTaken, boost or ready.]
   $endif
   $if[$item[$get[events];$get[t]] == nil]
     $insert[$get[events];$get[t];$list[]]
@@ -217,6 +218,26 @@ $function[runEvents;t;data]
       $runCommand[$get[cmd];$contextOf[event;$get[data]]]
     $endeach
   $endif
+$endfunction
+
+$-- Discord's audit log says who got or lost a role: the roleGiven and roleTaken events run once for each role.
+$function[runRoles;entry]
+  $if[$get[entry.action_type] != 25 || $get[entry.changes] == nil]
+    $return
+  $endif
+  $each[change;$get[entry.changes]]
+    $let[t;nil]
+    $if[$endsWith[$get[change.key];add]]
+      $set[t;ROLE_GIVEN]
+    $elseif[$endsWith[$get[change.key];remove]]
+      $set[t;ROLE_TAKEN]
+    $endif
+    $if[$get[t] != nil && $get[change.new_value] != nil]
+      $each[role;$get[change.new_value]]
+        $runEvents[$get[t];$table[guild_id;$get[entry.guild_id];user_id;$get[entry.target_id];role;$get[role]]]
+      $endeach
+    $endif
+  $endeach
 $endfunction
 
 $-- $menuPick[id], then its code: runs when someone picks from a menu made with $addMenu[id;...]. $picked is what
@@ -367,15 +388,19 @@ $function[botStart;token;server]
   $-- servers + server messages + direct messages; the message words only when there are prefix commands (Discord
   $-- calls that a privileged intent: it is switched on in the Developer Portal's Bot page)
   $let[intents;1 + 512 + 4096]
-  $if[$count[$get[prefixes]] > 0 || $item[$get[events];MESSAGE_CREATE] != nil]
+  $if[$count[$get[prefixes]] > 0 || $item[$get[events];MESSAGE_CREATE] != nil || $item[$get[events];MESSAGE_UPDATE] != nil]
     $set[intents;$get[intents] + 32768]
   $endif
   $-- members joining and leaving: privileged too (Server Members Intent in the Developer Portal)
   $if[$item[$get[events];GUILD_MEMBER_ADD] != nil || $item[$get[events];GUILD_MEMBER_REMOVE] != nil]
     $set[intents;$get[intents] + 2]
   $endif
-  $if[$item[$get[events];MESSAGE_REACTION_ADD] != nil]
+  $if[$item[$get[events];MESSAGE_REACTION_ADD] != nil || $item[$get[events];MESSAGE_REACTION_REMOVE] != nil]
     $set[intents;$get[intents] + 1024]
+  $endif
+  $-- roles given and taken come from the audit log (the bot needs the View Audit Log permission)
+  $if[$item[$get[events];ROLE_GIVEN] != nil || $item[$get[events];ROLE_TAKEN] != nil]
+    $set[intents;$get[intents] + 4]
   $endif
   $gateway.connect[$get[token];$get[intents];$get[heard];$get[giveUp]]
 $endfunction
@@ -499,7 +524,7 @@ $function[handle;name;data]
       $gone[$get[data];/$get[data.data.name]]
     $endif
   $elseif[$get[name] == "INTERACTION_CREATE" && $get[data.type] == 5]
-    $let[cmd;$item[$get[forms];$get[data.data.custom_id]]]
+    $let[cmd;$forID[$get[forms];$get[data.data.custom_id]]]
     $if[$get[cmd] != nil]
       $runCommand[$get[cmd];$contextOf[button;$get[data]]]
     $else
@@ -513,7 +538,7 @@ $function[handle;name;data]
       $gone[$get[data];the menu $get[data.data.custom_id]]
     $endif
   $elseif[$get[name] == "INTERACTION_CREATE" && $get[data.type] == 3]
-    $let[cmd;$item[$get[buttons];$get[data.data.custom_id]]]
+    $let[cmd;$forID[$get[buttons];$get[data.data.custom_id]]]
     $if[$get[cmd] != nil]
       $runCommand[$get[cmd];$contextOf[button;$get[data]]]
     $else
@@ -532,9 +557,40 @@ $function[handle;name;data]
       $endif
     $endif
   $endif
-  $if[$get[name] != "MESSAGE_CREATE" || $get[data.author.id] != $get[botUser.id]]
-    $runEvents[$get[name];$get[data]]
+  $-- the bot's own messages, reactions and role changes start no events (they could go round and round)
+  $let[by;$get[data.user_id]]
+  $if[$get[name] == "MESSAGE_CREATE" || $get[name] == "MESSAGE_UPDATE"]
+    $set[by;$get[data.author.id]]
   $endif
+  $if[$get[by] != nil && $get[by] == $get[botUser.id]]
+    $return
+  $endif
+  $if[$get[name] == "GUILD_AUDIT_LOG_ENTRY_CREATE"]
+    $runRoles[$get[data]]
+    $return
+  $endif
+  $-- Discord also calls it an update when a link in a message gets its preview: only a person's edit has a time
+  $if[$get[name] == "MESSAGE_UPDATE" && $get[data.edited_timestamp] == nil]
+    $return
+  $endif
+  $-- a boost is a message Discord writes in the server's system channel (types 8 to 11)
+  $if[$get[name] == "MESSAGE_CREATE" && $get[data.type] != nil]
+    $if[$get[data.type] >= 8 && $get[data.type] <= 11]
+      $runEvents[BOOST;$get[data]]
+      $return
+    $endif
+  $endif
+  $runEvents[$get[name];$get[data]]
+$endfunction
+
+$-- The file for a button or form: the one with its whole ID, else the one with the part before the : (page:2 runs
+$-- $buttonPress[page], and $picked is 2 there).
+$function[forID;list;id]
+  $let[cmd;$item[$get[list];$get[id]]]
+  $if[$get[cmd] == nil && $contains[$get[id];:]]
+    $set[cmd;$item[$get[list];$item[$split[$get[id];:];1]]]
+  $endif
+  $return[$get[cmd]]
 $endfunction
 
 $-- Someone used a command, button, menu or form that no file makes now: Discord still lists a command from an earlier run,
@@ -569,6 +625,10 @@ $function[contextOf;kind;data]
         $set[user;$get[member.user]]
       $endif
     $endif
+    $-- a reaction taken away and a role given say only the person's ID: $username and the others ask for the rest
+    $if[$get[user] == nil && $get[data.user_id] != nil]
+      $set[user;$table[id;$get[data.user_id]]]
+    $endif
   $endif
   $if[$get[kind] == "slash" || $get[kind] == "button"]
     $set[user;$get[data.user]]
@@ -594,18 +654,30 @@ $function[contextOf;kind;data]
       $set[i;$get[i] + 1]
     $endwhile
   $endif
-  $return[$table[kind;$get[kind];data;$get[data];user;$get[user];member;$get[member];options;$get[options];words;$get[words];message;$get[rest];lines;$list[];embeds;$list[];buttons;$list[];menus;$list[];form;nil;hidden;false;stopped;false;target;nil;dm;nil;deleteAfter;nil;answered;false;waiting;no]]
+  $-- in a message event there is no command name in front: $message is all of it, $word[1] the first word
+  $if[$get[kind] == "event" && $get[data.content] != nil]
+    $set[rest;$get[data.content]]
+    $push[$get[words];""]
+    $each[w;$split[$get[data.content]]]
+      $push[$get[words];$get[w]]
+    $endeach
+  $endif
+  $return[$table[kind;$get[kind];data;$get[data];user;$get[user];member;$get[member];options;$get[options];words;$get[words];message;$get[rest];lines;$list[];embeds;$list[];buttons;$list[];menus;$list[];form;nil;poll;nil;edits;nil;hidden;false;stopped;false;target;nil;dm;nil;deleteAfter;nil;answered;false;waiting;no]]
 $endfunction
 
 $-- Discord waits 3 seconds for an answer. A command that is still running after 2 says it is thinking, and its real answer
-$-- then takes that one's place. ctx.waiting: no, sending, private or yes (what the person sees meanwhile).
+$-- then takes that one's place. ctx.waiting: no, sending, private or yes (what the person sees meanwhile), or here
+$-- ($editMessage on its own: the message stays as it is until the answer takes its place).
 $function[deferLater;ctx]
   $after[2]
     $if[$get[ctx.answered] == false]
       $set[ctx.waiting;sending]
       $let[hidden;$get[ctx.hidden] == true]
+      $let[inPlace;$get[ctx.edits] == "here"]
       $let[a;$table[type;5]]
-      $if[$get[hidden]]
+      $if[$get[inPlace]]
+        $set[a.type;6]
+      $elseif[$get[hidden]]
         $set[a.data;$table[flags;64]]
       $endif
       $let[got;nil]
@@ -615,6 +687,8 @@ $function[deferLater;ctx]
       $endtry
       $if[$get[got.ok] != true]
         $set[ctx.waiting;no]
+      $elseif[$get[inPlace]]
+        $set[ctx.waiting;here]
       $elseif[$get[hidden]]
         $set[ctx.waiting;private]
       $else
@@ -636,12 +710,30 @@ $function[runCommand;cmd;ctx]
   $catch[why]
     $if[$get[ctx.stopped] != true]
       $print[Discord.naja: $get[ctx.label] stopped with a mistake: $get[why]]
-      $set[ctx.lines;$list[Something went wrong in this command.]]
-      $set[ctx.embeds;$list[]]
-      $set[ctx.hidden;true]
+      $-- nobody asked for an event, so nobody is told in the channel
+      $set[ctx.lines;$list[]]
+      $if[$get[ctx.kind] != "event"]
+        $push[$get[ctx.lines];Something went wrong in this command.]
+      $endif
+      $onlyThem[$get[ctx]]
     $endif
   $endtry
   $reply[$get[ctx]]
+$endfunction
+
+$-- Only ctx.lines is said, and only to the person: nothing else that was built, no other message or channel.
+$function[onlyThem;ctx]
+  $set[ctx.embeds;$list[]]
+  $set[ctx.buttons;$list[]]
+  $set[ctx.menus;$list[]]
+  $set[ctx.form;nil]
+  $set[ctx.poll;nil]
+  $set[ctx.edits;nil]
+  $if[$get[ctx.kind] != "event"]
+    $set[ctx.target;nil]
+    $set[ctx.dm;nil]
+  $endif
+  $set[ctx.hidden;true]
 $endfunction
 
 $-- What a command is called in a message to the bot maker: /give, !ping, the button thanks, the join event.
@@ -702,6 +794,21 @@ $function[answerOf;ctx]
     $endif
     $push[$get[a.components];$table[type;1;components;$list[$get[m]]]]
   $endeach
+  $if[$get[ctx.poll] != nil]
+    $set[a.poll;$get[ctx.poll]]
+  $endif
+  $-- $editMessage: the answer is the whole message now, so what it does not have goes away
+  $if[$get[ctx.edits] != nil]
+    $if[$get[a.content] == nil]
+      $set[a.content;""]
+    $endif
+    $if[$get[a.embeds] == nil]
+      $set[a.embeds;$list[]]
+    $endif
+    $if[$get[a.components] == nil]
+      $set[a.components;$list[]]
+    $endif
+  $endif
   $return[$get[a]]
 $endfunction
 
@@ -717,7 +824,7 @@ $function[reply;ctx]
     $set[ctx.hidden;true]
   $endif
   $let[a;$answerOf[$get[ctx]]]
-  $let[said;$count[$get[ctx.lines]] + $count[$get[ctx.embeds]] + $count[$get[ctx.buttons]] + $count[$get[ctx.menus]] > 0]
+  $let[said;$count[$get[ctx.lines]] + $count[$get[ctx.embeds]] + $count[$get[ctx.buttons]] + $count[$get[ctx.menus]] > 0 || $get[ctx.poll] != nil]
   $let[got;nil]
   $if[$get[ctx.form] != nil]
     $if[$get[ctx.kind] != "slash" && $get[ctx.kind] != "button"]
@@ -725,19 +832,48 @@ $function[reply;ctx]
       $return
     $endif
     $set[got;$rest.request[POST;/interactions/$get[ctx.data.id]/$get[ctx.data.token]/callback;$table[type;9;data;$get[ctx.form]]]]
+  $elseif[$get[ctx.edits] == "here"]
+    $-- the message the button is on becomes the answer; with nothing said it stays as it is
+    $let[hook;/webhooks/$get[appID]/$get[ctx.data.token]/messages/@original]
+    $set[got;$table[ok;true]]
+    $if[$get[ctx.waiting] == "no"]
+      $let[back;$table[type;6]]
+      $if[$get[said]]
+        $set[back;$table[type;7;data;$get[a]]]
+      $endif
+      $set[got;$rest.request[POST;/interactions/$get[ctx.data.id]/$get[ctx.data.token]/callback;$get[back]]]
+    $elseif[$get[ctx.waiting] == "here"]
+      $if[$get[said]]
+        $set[got;$rest.request[PATCH;$get[hook];$get[a]]]
+      $endif
+    $else
+      $-- $editMessage came after 2 seconds, so Discord shows "thinking" under it: take that away first
+      $rest.request[DELETE;$get[hook];nil]
+      $if[$get[said]]
+        $set[got;$rest.request[PATCH;/channels/$get[ctx.data.channel_id]/messages/$get[ctx.data.message.id];$get[a]]]
+      $endif
+    $endif
   $elseif[$get[ctx.kind] == "slash" || $get[ctx.kind] == "button"]
     $-- a slash command or button press always gets its answer (within 3 seconds), or Discord says the bot did not respond
     $if[$get[said] == false]
       $set[a.content;Done.]
       $set[ctx.hidden;true]
     $endif
-    $if[$get[ctx.dm] != nil && $get[said]]
+    $if[$get[ctx.edits] != nil && $get[said]]
+      $let[changed;$rest.request[PATCH;$get[ctx.edits];$get[a]]]
+      $set[a;$table[content;Changed.]]
+      $set[ctx.hidden;true]
+      $if[$get[changed.ok] != true]
+        $set[a.content;I could not change that message.]
+        $print[Discord.naja could not change a message for $get[ctx.label] ($get[changed.status]): $whyNot[$get[changed]]]
+      $endif
+    $elseif[$get[ctx.dm] != nil && $get[said]]
       $let[to;$dmChannel[$get[ctx.dm]]]
       $if[$get[to] != nil]
         $set[ctx.target;$get[to]]
       $endif
     $endif
-    $if[$get[ctx.target] != nil && $get[said]]
+    $if[$get[ctx.edits] == nil && $get[ctx.target] != nil && $get[said]]
       $let[sent;$rest.request[POST;/channels/$get[ctx.target]/messages;$get[a]]]
       $set[a;$table[content;Sent.]]
       $set[ctx.hidden;true]
@@ -751,6 +887,9 @@ $function[reply;ctx]
     $let[hook;/webhooks/$get[appID]/$get[ctx.data.token]]
     $if[$get[ctx.waiting] == "no"]
       $set[got;$rest.request[POST;/interactions/$get[ctx.data.id]/$get[ctx.data.token]/callback;$table[type;4;data;$get[a]]]]
+    $elseif[$get[ctx.waiting] == "here"]
+      $-- the button's message stays as it is, and this goes under it
+      $set[got;$rest.request[POST;$get[hook];$get[a]]]
     $elseif[$get[ctx.waiting] == "yes" && $get[ctx.hidden] == true]
       $-- everyone sees the thinking one: take it away, then answer only the person
       $rest.request[DELETE;$get[hook]/messages/@original;nil]
@@ -758,6 +897,8 @@ $function[reply;ctx]
     $else
       $set[got;$rest.request[PATCH;$get[hook]/messages/@original;$get[a]]]
     $endif
+  $elseif[$get[said] && $get[ctx.edits] != nil]
+    $set[got;$rest.request[PATCH;$get[ctx.edits];$get[a]]]
   $elseif[$get[said] && $get[ctx.dm] != nil]
     $let[to;$dmChannel[$get[ctx.dm]]]
     $if[$get[to] == nil]
@@ -801,6 +942,21 @@ $endfunction
 
 $-- ---- in a command's code: who and where ----------------------------------------------------------------------
 
+$-- The command that is running, with the whole person in it: some events say only their ID, so the rest is asked once.
+$function[who]
+  $let[c;$here]
+  $if[$get[c.user] == nil]
+    $return[$get[c]]
+  $endif
+  $if[$get[c.user.id] != nil && $get[c.user.username] == nil]
+    $let[got;$rest.request[GET;/users/$get[c.user.id];nil]]
+    $if[$get[got.ok] == true]
+      $set[c.user;$get[got.data]]
+    $endif
+  $endif
+  $return[$get[c]]
+$endfunction
+
 $-- The ID of the person using the command (or who the event is about).
 $function[authorID]
   $let[c;$here]
@@ -809,15 +965,18 @@ $endfunction
 
 $-- Their username.
 $function[username]
-  $let[c;$here]
+  $let[c;$who]
   $return[$get[c.user.username]]
 $endfunction
 
 $-- The name shown in the server: the nickname, else the display name, else the username.
 $function[displayName]
-  $let[c;$here]
-  $if[$get[c.member.nick] != nil]
-    $return[$get[c.member.nick]]
+  $let[c;$who]
+  $-- there is no member in a direct message
+  $if[$get[c.member] != nil]
+    $if[$get[c.member.nick] != nil]
+      $return[$get[c.member.nick]]
+    $endif
   $endif
   $if[$get[c.user.global_name] != nil]
     $return[$get[c.user.global_name]]
@@ -827,7 +986,7 @@ $endfunction
 
 $-- The address of their picture.
 $function[avatar]
-  $let[c;$here]
+  $let[c;$who]
   $if[$get[c.user.avatar] == nil]
     $return[https://cdn.discordapp.com/embed/avatars/0.png]
   $endif
@@ -836,7 +995,7 @@ $endfunction
 
 $-- true when a bot sent the message.
 $function[isBot]
-  $let[c;$here]
+  $let[c;$who]
   $return[$get[c.user.bot] == true]
 $endfunction
 
@@ -852,10 +1011,32 @@ $function[channelID]
   $return[$get[c.data.channel_id]]
 $endfunction
 
-$-- In a prefix command or message event: the ID of the message.
+$-- The ID of the message: the one that used a prefix command, the one an event is about, or the one a button is on.
+$-- nil in a slash command, which has none.
 $function[messageID]
-  $let[c;$here]
+  $return[$messageOf[$here]]
+$endfunction
+
+$function[messageOf;c]
+  $if[$get[c.data.message_id] != nil]
+    $return[$get[c.data.message_id]]
+  $endif
+  $if[$get[c.kind] == "slash" || $get[c.kind] == "button"]
+    $if[$get[c.data.message] == nil]
+      $return[nil]
+    $endif
+    $return[$get[c.data.message.id]]
+  $endif
   $return[$get[c.data.id]]
+$endfunction
+
+$-- In a roleGiven or roleTaken event: the role's ID.
+$function[roleID]
+  $let[c;$here]
+  $if[$get[c.data.role] == nil]
+    $return[nil]
+  $endif
+  $return[$get[c.data.role.id]]
 $endfunction
 
 $-- The name of the command being used, or the ID of the button that was pressed.
@@ -876,7 +1057,8 @@ $function[option;name]
   $return[$item[$get[c.options];$lower[$get[name]]]]
 $endfunction
 
-$-- A prefix command's words after its name: $message is all of them, $word[1] the first.
+$-- A prefix command's words after its name: $message is all of them, $word[1] the first. In a message event: the
+$-- whole message.
 $function[message]
   $let[c;$here]
   $return[$get[c.message]]
@@ -981,7 +1163,7 @@ $function[react;emoji]
   $if[$get[c.kind] != "prefix" && $get[c.kind] != "event"]
     $error[\$react reacts to a message: it works in prefix commands and message events.]
   $endif
-  $let[got;$rest.request[PUT;/channels/$get[c.data.channel_id]/messages/$get[c.data.id]/reactions/$urlEncode[$get[emoji]]/@me;nil]]
+  $let[got;$rest.request[PUT;/channels/$get[c.data.channel_id]/messages/$messageOf[$get[c]]/reactions/$urlEncode[$get[emoji]]/@me;nil]]
   $if[$get[got.ok] != true]
     $print[Discord.naja could not react with $get[emoji] ($get[got.status]).]
   $endif
@@ -1261,7 +1443,8 @@ $function[menuOption;label;value;about]
   $push[$get[m.options];$get[o]]
 $endfunction
 
-$-- In a $menuPick file: what was picked (its value), or the nth when more than one can be picked.
+$-- In a $menuPick file: what was picked (its value), or the nth when more than one can be picked. In a $buttonPress or
+$-- $formSent file: what comes after the : in the button's or form's ID (2 for $addButton[Next;page:2]).
 $-- usage: $picked
 $-- usage: $picked[n]
 $function[picked;n]
@@ -1270,9 +1453,67 @@ $function[picked;n]
     $set[n;1]
   $endif
   $if[$get[c.data.data.values] == nil]
-    $return[nil]
+    $let[id;$get[c.data.data.custom_id]]
+    $if[$get[id] == nil]
+      $return[nil]
+    $endif
+    $let[parts;$split[$get[id];:]]
+    $if[$count[$get[parts]] < 2]
+      $return[nil]
+    $endif
+    $return[$slice[$get[id];$count[$item[$get[parts];1]] + 2]]
   $endif
   $return[$item[$get[c.data.data.values];$get[n]]]
+$endfunction
+
+$-- A poll with the answer, made by Discord, which counts the votes: $addPoll[question] is open for a day,
+$-- $addPoll[question;hours] as long as you say (768 hours at most), and many lets people pick more than one answer.
+$-- Then a $pollAnswer for each answer.
+$-- usage: $addPoll[question]
+$-- usage: $addPoll[question;hours]
+$-- usage: $addPoll[question;hours;many]
+$function[addPoll;question;hours;many]
+  $let[c;$here]
+  $if[$get[c.edits] != nil]
+    $error[A poll can't be put in a message that is already there: leave out \$editMessage, or the poll.]
+  $endif
+  $if[$get[question] == nil || $count[$get[question]] > 300]
+    $error[A poll's question has 1 to 300 letters.]
+  $endif
+  $let[open;24]
+  $if[$get[hours] != nil && $get[hours] != ""]
+    $set[open;$number[$get[hours]]]
+    $if[$get[open] == nil]
+      $error[\$addPoll needs the hours as a number, not $get[hours].]
+    $endif
+    $set[open;$min[768;$max[1;$floor[$get[open]]]]]
+  $endif
+  $let[more;false]
+  $if[$get[many] != nil]
+    $set[more;$lower[$get[many]] == "many"]
+  $endif
+  $set[c.poll;$table[question;$table[text;$get[question]];answers;$list[];duration;$get[open];allow_multiselect;$get[more]]]
+$endfunction
+
+$-- One answer of the $addPoll above it (ten at most), with an emoji in front when you give one.
+$-- usage: $pollAnswer[words]
+$-- usage: $pollAnswer[words;emoji]
+$function[pollAnswer;words;emoji]
+  $let[c;$here]
+  $if[$get[c.poll] == nil]
+    $error[\$pollAnswer goes after the \$addPoll it belongs to.]
+  $endif
+  $if[$count[$get[c.poll.answers]] == 10]
+    $error[A poll can have ten answers at most.]
+  $endif
+  $if[$get[words] == nil || $count[$get[words]] > 55]
+    $error[A poll's answer has 1 to 55 letters.]
+  $endif
+  $let[one;$table[text;$get[words]]]
+  $if[$get[emoji] != nil && $get[emoji] != ""]
+    $set[one.emoji;$table[name;$get[emoji]]]
+  $endif
+  $push[$get[c.poll.answers];$table[poll_media;$get[one]]]
 $endfunction
 
 $-- Shows a form instead of an answer: $showForm[id;title], then a $formField for each box (five at most).
@@ -1400,10 +1641,10 @@ $function[messageAt;channelID;messageID]
     $set[channelID;$get[c.data.channel_id]]
   $endif
   $if[$get[messageID] == nil || $get[messageID] == ""]
-    $if[$get[c.kind] != "prefix" && $get[c.kind] != "event"]
-      $error[Say which message: a slash command has no message of its own, like \$deleteMessage\[\$channelID\;messageID\].]
+    $set[messageID;$messageOf[$get[c]]]
+    $if[$get[messageID] == nil]
+      $error[Say which message: there is none here, so name it, like \$deleteMessage\[\$channelID\;messageID\].]
     $endif
-    $set[messageID;$get[c.data.id]]
   $endif
   $return[/channels/$get[channelID]/messages/$get[messageID]]
 $endfunction
@@ -1425,9 +1666,89 @@ $function[deleteMessage;channelID;messageID]
   $return[$act[delete the message;DELETE;$messageAt[$get[channelID];$get[messageID]];nil]]
 $endfunction
 
-$-- Changes the words of a message the bot sent: $editMessage[channelID;messageID;new words].
+$-- Changes a message the bot sent. On its own in a button's, menu's or form's file, the answer takes the place of the
+$-- message the button is on. With a channel and message ID, the answer takes that message's place. What the answer does
+$-- not have (words, embeds, buttons) goes away. With words as well, only the words change, straight away.
+$-- usage: $editMessage
+$-- usage: $editMessage[channelID;messageID]
+$-- usage: $editMessage[channelID;messageID;words]
 $function[editMessage;channelID;messageID;words]
+  $if[$get[words] == nil]
+    $let[c;$here]
+    $if[$get[c.poll] != nil]
+      $error[A poll can't be put in a message that is already there: leave out \$editMessage, or the poll.]
+    $endif
+    $if[($get[channelID] == nil || $get[channelID] == "") && ($get[messageID] == nil || $get[messageID] == "")]
+      $if[$get[c.kind] != "button" || $get[c.data.message] == nil]
+        $error[\$editMessage on its own changes the message a button or menu is on. Anywhere else, say which one: \$editMessage\[channel ID\;message ID\].]
+      $endif
+      $set[c.edits;here]
+    $else
+      $set[c.edits;$messageAt[$get[channelID];$get[messageID]]]
+    $endif
+    $return[true]
+  $endif
   $return[$act[edit the message;PATCH;$messageAt[$get[channelID];$get[messageID]];$table[content;$get[words]]]]
+$endfunction
+
+$-- Deletes the last messages in the channel (100 at most), or only one person's among the last 100, and gives how many
+$-- went. Pinned messages stay, and so do those older than two weeks, which Discord does not delete this way. The bot
+$-- needs the Manage Messages and Read Message History permissions.
+$-- usage: $clearMessages[count]
+$-- usage: $clearMessages[count;userID]
+$-- usage: $clearMessages[count;userID;reason]
+$function[clearMessages;count;userID;reason]
+  $let[c;$here]
+  $let[most;$number[$get[count]]]
+  $if[$get[most] == nil]
+    $error[\$clearMessages needs how many messages, like \$clearMessages\[20\].]
+  $endif
+  $set[most;$min[100;$floor[$get[most]]]]
+  $if[$get[most] < 1]
+    $return[0]
+  $endif
+  $let[path;/channels/$get[c.data.channel_id]/messages]
+  $-- the ones above the command, or above the message with the button
+  $let[from;$messageOf[$get[c]]]
+  $if[$get[from] == nil]
+    $set[from;$get[c.data.id]]
+  $endif
+  $let[got;$rest.request[GET;$get[path]?limit=100&before=$get[from];nil]]
+  $if[$get[got.ok] != true]
+    $print[Discord.naja could not read the channel's messages ($get[got.status]): $whyNot[$get[got]]]
+    $return[0]
+  $endif
+  $let[ids;$list[]]
+  $each[m;$get[got.data]]
+    $let[theirs;$get[userID] == nil || $get[userID] == "" || $get[m.author.id] == $get[userID]]
+    $if[$count[$get[ids]] < $get[most] && $get[theirs] && $get[m.pinned] != true && $youngMessage[$get[m.id]]]
+      $push[$get[ids];$get[m.id]]
+    $endif
+  $endeach
+  $let[n;$count[$get[ids]]]
+  $if[$get[n] == 0]
+    $return[0]
+  $endif
+  $let[done;false]
+  $if[$get[n] == 1]
+    $set[done;$act[delete the message;DELETE;$get[path]/$item[$get[ids];1];nil;$get[reason]]]
+  $else
+    $set[done;$act[delete the messages;POST;$get[path]/bulk-delete;$table[messages;$get[ids]];$get[reason]]]
+  $endif
+  $if[$get[done]]
+    $return[$get[n]]
+  $endif
+  $return[0]
+$endfunction
+
+$-- Whether a message is younger than two weeks (less a minute, so it still is when Discord gets the call). Its ID says
+$-- when it was sent: thousandths of a second since 2015, above the last 22 bits.
+$function[youngMessage;id]
+  $let[n;$number[$get[id]]]
+  $if[$get[n] == nil]
+    $return[false]
+  $endif
+  $return[$now - ($get[n] / 4194304 / 1000 + 1420070400) < 14 * 86400 - 60]
 $endfunction
 
 $-- Pins a message: the one that used the prefix command, or the one given.
@@ -1719,10 +2040,7 @@ $function[onlyIf;check;why]
     $if[$get[why] != nil && $get[why] != ""]
       $set[c.lines;$list[$get[why]]]
     $endif
-    $set[c.embeds;$list[]]
-    $set[c.buttons;$list[]]
-    $set[c.menus;$list[]]
-    $set[c.hidden;true]
+    $onlyThem[$get[c]]
     $error[stopped by onlyIf]
   $endif
 $endfunction

@@ -4,6 +4,17 @@ Needed for Najova 1.0.0-wb.4 and newer: 0.1.0 stops there before the bot logs in
 
 - Asks for the rights it uses: the network, saving the bot's data in the project, the `DISCORD_` settings (your bot's token among them), and stopping the bot when the token is wrong.
 - `$botName` and `$botID` give nil, and `$uptime` gives 0, until the bot is online. Before, the first two stopped with a mistake.
+- `$editMessage` on its own in a button's, menu's or form's file changes the message it is on: page buttons, "claimed" buttons and the like. `$editMessage[channelID;messageID]` takes embeds and buttons too, not only words.
+- A button's ID can carry a value: `page:2` runs `$buttonPress[page]`, and `$picked` gives `2`.
+- New: `$clearMessages` deletes the last messages in a channel, and gives how many.
+- New: `$addPoll` and `$pollAnswer` send Discord's own polls.
+- New events: `edited`, `reactionRemoved`, `roleGiven`, `roleTaken` (with `$roleID`) and `boost`.
+- New templates: `/clear`, `/poll` and reaction roles.
+- `$message`, `$word` and `$wordCount` work in `$event[message]` files. Before, they were empty there.
+- `$displayName` works in direct messages and when someone joins. Before, it stopped with a mistake.
+- `$username`, `$displayName` and `$avatar` work in events where Discord sends only an ID, like a reaction.
+- The bot's own messages and reactions no longer start events.
+- A mistake in a command that uses `$sendTo` or `$dm` is told only to the person who used it, and one in an event is only printed for you.
 
 ## 0.1.0 (21 December 2026)
 

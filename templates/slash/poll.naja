@@ -1,0 +1,17 @@
+$slash[poll;Ask everyone something]
+$option[question;text;What to ask]
+$option[answers;text;The answers, with commas between: Pizza, Pasta, Salad]
+$option[hours;whole;How long people can vote (a day when left out);optional]
+$onlyIf[$count[$option[question]] <= 300;The question is too long: 300 letters at most.]
+$let[words;$list[]]
+$each[one;$split[$option[answers];,]]
+  $if[$trim[$get[one]] != ""]
+    $onlyIf[$count[$trim[$get[one]]] <= 55;An answer is too long: 55 letters at most.]
+    $push[$get[words];$trim[$get[one]]]
+  $endif
+$endeach
+$onlyIf[$count[$get[words]] >= 2 && $count[$get[words]] <= 10;Give 2 to 10 answers, with commas between them.]
+$addPoll[$option[question];$option[hours]]
+$each[one;$get[words]]
+  $pollAnswer[$get[one]]
+$endeach

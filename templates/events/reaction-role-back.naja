@@ -1,0 +1,8 @@
+$event[reactionRemoved]
+$-- Takes the role back when someone removes their reaction. Use the same three values as in reaction-role.naja.
+$let[post;"123456789012345678"]
+$let[sign;"👍"]
+$let[role;"123456789012345678"]
+$if[$messageID == $get[post] && $emoji == $get[sign]]
+  $takeRole[$get[role];$authorID;Reaction role]
+$endif

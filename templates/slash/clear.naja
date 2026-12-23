@@ -1,0 +1,10 @@
+$slash[clear;Delete the last messages in this channel]
+$option[count;whole;How many (100 at most)]
+$option[member;user;Only this person's;optional]
+$onlyPerms[manageMessages;You need the Manage Messages permission to clear messages.]
+$onlyIf[$option[count] >= 1 && $option[count] <= 100;Pick a number from 1 to 100.]
+$hidden
+$let[gone;$clearMessages[$option[count];$option[member];Cleared by $username]]
+$onlyIf[$get[gone] > 0;Nothing was deleted. I need the Manage Messages and Read Message History permissions, and messages older than two weeks stay.]
+$modLog[<@$authorID> deleted $get[gone] messages in <#$channelID>.]
+$say[Deleted $get[gone] messages.]

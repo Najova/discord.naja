@@ -33,11 +33,43 @@ This switches Discord.naja on in `config.NAIL`, so every file in the project can
 | `buttons/` | `$buttonPress[id]` | someone presses a button made with `$addButton` |
 | `menus/` | `$menuPick[id]` | someone picks from a menu made with `$addMenu` |
 | `forms/` | `$formSent[id]` | someone sends a form shown with `$showForm` |
-| `events/` | `$event[join]` | join, leave, reaction, message, deleted or ready |
+| `events/` | `$event[join]` | something happens in the server (see Events) |
 
 A file can also be in a folder inside these, like `commands/fun/joke.naja`. Its name ends in `.naja`, in small letters.
 
 `$option`, `$choice` and `$alias` lines go right under the first line, above the command's code. One written lower down isn't used, and the bot says so when it starts. When two files make the same command, the first one stays and the bot names the other.
+
+## Events
+
+| First line | Runs when |
+|---|---|
+| `$event[join]`, `$event[leave]` | someone joins or leaves the server |
+| `$event[message]` | someone writes a message (`$message` is what they wrote) |
+| `$event[edited]` | someone edits their message (`$message` is the new text) |
+| `$event[deleted]` | a message is deleted |
+| `$event[reaction]`, `$event[reactionRemoved]` | someone adds or takes back a reaction (`$emoji`, `$messageID`) |
+| `$event[roleGiven]`, `$event[roleTaken]` | someone gets or loses a role, once for each role (`$authorID` is the member, `$roleID` the role) |
+| `$event[boost]` | someone boosts the server |
+| `$event[ready]` | the bot comes online |
+
+What the bot does itself starts no events, so a bot can't answer itself forever. The two role events need the View Audit Log permission. Boosts are seen when the server's settings post a message for them.
+
+## Changing a message
+
+`$editMessage` on a line of its own in a button's, menu's or form's file changes the message the button is on. The rest of the file says what it becomes, and what the file leaves out goes away.
+
+```
+$buttonPress[page]
+$editMessage
+$embedTitle[Page $picked]
+$addButton[Next;page:$sum[$picked;1]]
+```
+
+A button's ID can carry a value after a `:`. The button `page:2` runs the `$buttonPress[page]` file, and `$picked` gives `2` there.
+
+- `$editMessage[channelID;messageID]` changes a message the bot sent before, from any command.
+- `$editMessage[channelID;messageID;words]` changes only its words and leaves its embeds and buttons.
+- A check that stops the file, like `$onlyIf`, tells only the person who pressed and leaves the message as it was.
 
 ## Settings in config.NAIL
 
@@ -57,18 +89,20 @@ variables:
 - **Slash command settings:** `$option`, `$choice`, `$alias` (prefix commands)
 - **The bot:** `$botStart`, `$botStatus`, `$botName`, `$botID`, `$ping`, `$serverCount`, `$uptime`
 - **Who and where:** `$authorID`, `$username`, `$displayName`, `$avatar`, `$isBot`, `$serverID`, `$serverName`, `$channelID`, `$channelName`, `$messageID`, `$commandName`
-- **What was sent:** `$option`, `$message`, `$word`, `$wordCount`, `$mention`, `$picked`, `$field`, `$emoji`
-- **The answer:** `$say`, `$hidden`, `$embedTitle`, `$embedText`, `$embedColour`, `$embedFooter`, `$embedImage`, `$embedThumbnail`, `$embedField`, `$embedAuthor`, `$embedTime`, `$embedLink`, `$nextEmbed`, `$addButton`, `$addLinkButton`, `$addMenu`, `$menuOption`, `$showForm`, `$formField`, `$sendTo`, `$dm`, `$deleteAfter`, `$react`
+- **What was sent:** `$option`, `$message`, `$word`, `$wordCount`, `$mention`, `$picked`, `$field`, `$emoji`, `$roleID`
+- **The answer:** `$say`, `$hidden`, `$embedTitle`, `$embedText`, `$embedColour`, `$embedFooter`, `$embedImage`, `$embedThumbnail`, `$embedField`, `$embedAuthor`, `$embedTime`, `$embedLink`, `$nextEmbed`, `$addButton`, `$addLinkButton`, `$addMenu`, `$menuOption`, `$showForm`, `$formField`, `$addPoll`, `$pollAnswer`, `$sendTo`, `$dm`, `$deleteAfter`, `$react`
 - **Checks:** `$onlyIf`, `$onlyAdmin`, `$onlyPerms`, `$onlyIn`, `$onlyServer`, `$cooldown`, `$serverCooldown`, `$stop`
 - **Members:** `$giveRole`, `$takeRole`, `$kick`, `$ban`, `$unban`, `$timeout`
 - **Moderation:** `$warn`, `$warnings`, `$clearWarnings`, `$modLog` (below)
-- **Messages:** `$sendMessage`, `$deleteMessage`, `$editMessage`, `$pin`
+- **Messages:** `$sendMessage`, `$editMessage`, `$deleteMessage`, `$clearMessages`, `$pin`
 - **Variables:** `$getVar`, `$setVar`, `$getUserVar`, `$setUserVar`, `$getMemberVar`, `$setMemberVar` (a user in one server), `$getServerVar`, `$setServerVar`, `$resetUserVar`
 - **For packages:** `$varDefault`, `$botSetting`, `$botPrefix`
 
 ## Moderation
 
 Warnings kept per member, an automatic timeout after so many, and a log channel. `$warn[userID;reason]` warns someone and gives how many warnings they have now, `$warnings` or `$warnings[userID]` counts them, `$clearWarnings[userID]` clears them and `$modLog[words]` writes a line in the log channel.
+
+`$clearMessages[count;userID;reason]` deletes the last messages in the channel, up to 100, and gives how many went. With a user ID it deletes only that person's. Pinned messages stay, and so do those older than two weeks, which Discord doesn't let bots delete together. The bot needs the Manage Messages and Read Message History permissions.
 
 Settings in config.NAIL:
 
@@ -88,11 +122,11 @@ discord:
 
 Ready-made command and event files to start from, in `templates/`. In Najova IDE, **Discord > Add template** asks what kind (Slash command, Event or Other), which one, and where it goes (its kind's folder at first, like `slash/warn.naja`), then opens the new file. Without the IDE, copy a file from `templates/` into your project.
 
-- **Slash commands:** `/warn`, `/warnings` (only the moderator sees the list), `/clearwarnings`, `/timeout`, `/kick`, `/ban`, `/ping`, `/userinfo`
-- **Events:** a welcome message, a goodbye message, the bot's status when it starts
+- **Slash commands:** `/warn`, `/warnings` (only the moderator sees the list), `/clearwarnings`, `/timeout`, `/kick`, `/ban`, `/ping`, `/userinfo`, `/clear`, `/poll`
+- **Events:** a welcome message, a goodbye message, the bot's status when it starts, and two for reaction roles (one gives the role, one takes it back)
 - **Other:** a `!ping` prefix command, a button that says thanks
 
-The moderation commands need the Timeout Members (or Kick Members, Ban Members) permission.
+The moderation commands need the Timeout Members (or Kick Members, Ban Members, Manage Messages) permission, and reaction roles need Manage Roles.
 
 ## In Najova IDE
 
@@ -108,6 +142,7 @@ If a command stops with a mistake, the person who used it gets "Something went w
 cd check && npm install
 node gateway-tests.mjs
 node bot-tests.mjs
+node answer-tests.mjs
 node templates.mjs
 ```
 
