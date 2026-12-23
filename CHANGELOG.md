@@ -3,6 +3,7 @@
 Needed for Najova 1.0.0-wb.4 and newer: 0.1.0 stops there before the bot logs in. Get it with `njim update --extension(discord)`.
 
 - Asks for the rights it uses: the network, saving the bot's data in the project, the `DISCORD_` settings (your bot's token among them), and stopping the bot when the token is wrong.
+- Lists what it adds to your install, which njim shows before it installs: functions, blocks, its menu and Bot tab in the IDE, templates, settings, and its kind of project in `njim init`.
 - `$botName` and `$botID` give nil, and `$uptime` gives 0, until the bot is online. Before, the first two stopped with a mistake.
 - `$editMessage` on its own in a button's, menu's or form's file changes the message it is on: page buttons, "claimed" buttons and the like. `$editMessage[channelID;messageID]` takes embeds and buttons too, not only words.
 - A button's ID can carry a value: `page:2` runs `$buttonPress[page]`, and `$picked` gives `2`.
@@ -17,6 +18,7 @@ Needed for Najova 1.0.0-wb.4 and newer: 0.1.0 stops there before the bot logs in
 - A slow answer from Discord no longer holds up the bot's other commands, and a busy channel no longer slows down the others.
 - When Discord refuses an answer, the person is told that something went wrong. Before, they got nothing.
 - Reactions in direct messages start events too.
+- A reaction someone puts on and takes off quickly is handled in that order, so a reaction role can't stay behind.
 - The bot's own messages and reactions no longer start events.
 - A mistake in a command that uses `$sendTo` or `$dm` is told only to the person who used it, and one in an event is only printed for you.
 

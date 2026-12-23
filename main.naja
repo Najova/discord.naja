@@ -11,7 +11,7 @@ $--
 $-- What a command says is sent when its file ends. Each file in the project's commands/ folder is loaded by $botStart.
 $use[core/gateway;gateway]
 $use[core/rest;rest]
-$private[editTimes;onlySeen;sorry;roomForButton;commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp;vars;defaults;varsFile;loadVars;saveVars;defaultOf;whoseVar;buttons;cooldowns;guilds;isAdmin;styleOf;events;eventOf;runEvents;handle;permsOf;permBit;here;loading;wrong;badName;afterPrefix;firstWrong;deferLater;channels;guildOf;dmChannel;menus;forms;act;packagesOn;config;loadFolder;strayHeads;alreadyMade;gone;toldGone;registered;saidOnline;labelOf;whyNot;servers;presence;modSetting;messageAt;messageOf;who;forID;onlyThem;runRoles;youngMessage]
+$private[turns;editTimes;onlySeen;sorry;roomForButton;commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp;vars;defaults;varsFile;loadVars;saveVars;defaultOf;whoseVar;buttons;cooldowns;guilds;isAdmin;styleOf;events;eventOf;runEvents;handle;permsOf;permBit;here;loading;wrong;badName;afterPrefix;firstWrong;deferLater;channels;guildOf;dmChannel;menus;forms;act;packagesOn;config;loadFolder;strayHeads;alreadyMade;gone;toldGone;registered;saidOnline;labelOf;whyNot;servers;presence;modSetting;messageAt;messageOf;who;forID;onlyThem;runRoles;youngMessage]
 
 $-- name -> the command: name, about, options (slash) and its body
 $let[loading;nil]
@@ -40,6 +40,7 @@ $let[toldGone;$table[]]
 $let[registered;false]
 $let[saidOnline;false]
 $-- when each edited message was last edited
+$let[turns;$table[]]
 $let[editTimes;$table[]]
 $let[defaults;$table[]]
 $let[varsFile;.discord-naja/vars.json]
@@ -478,12 +479,37 @@ $endfunction
 $-- ---- what Discord sends ----------------------------------------------------------------------------------------
 
 $-- One event from Discord: a mistake while handling it is printed and the bot stays online.
+$-- Events run alongside each other, but a reaction put on and taken off again keeps its order: the second waits (half a
+$-- minute at most) until the first is done, or someone could keep a role whose reaction they took away.
 $function[heard;name;data]
+  $let[turn;nil]
+  $let[mine;0]
+  $let[key;""]
+  $if[$startsWith[$get[name];MESSAGE_REACTION_]]
+    $set[key;$toJson[$list[$get[data.message_id];$get[data.user_id];$get[data.emoji.id];$get[data.emoji.name]]]]
+    $set[turn;$item[$get[turns];$get[key]]]
+    $if[$get[turn] == nil]
+      $set[turn;$table[next;0;now;0]]
+      $insert[$get[turns];$get[key];$get[turn]]
+    $endif
+    $set[mine;$get[turn.next]]
+    $set[turn.next;$get[mine] + 1]
+    $let[until;$time + 30]
+    $while[$get[turn.now] < $get[mine] && $time < $get[until]]
+      $wait[0.02]
+    $endwhile
+  $endif
   $try
     $handle[$get[name];$get[data]]
   $catch[why]
     $print[Discord.naja could not handle $get[name]: $get[why]]
   $endtry
+  $if[$get[turn] != nil]
+    $set[turn.now;$max[$get[turn.now];$get[mine] + 1]]
+    $if[$get[turn.now] >= $get[turn.next]]
+      $delete[$get[turns];$get[key]]
+    $endif
+  $endif
 $endfunction
 
 $function[handle;name;data]

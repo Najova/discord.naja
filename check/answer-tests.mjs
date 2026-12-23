@@ -18,6 +18,7 @@ const idAt = (days, n = 0) => String((BigInt(Date.now() - days * 86400000 - 1420
 
 const calls = [];
 let history = [];
+let given = false, early = false;
 const rest = http.createServer((req, res) => {
 	let body = "";
 	req.on("data", (d) => (body += d));
@@ -27,6 +28,9 @@ const rest = http.createServer((req, res) => {
 		if (req.method === "GET" && req.url.startsWith("/channels/c1/messages?")) return json(history);
 		if (req.method === "GET" && req.url.startsWith("/channels/c-shut/messages?")) return json({ message: "Missing Access", code: 50001 }, 403);
 		if (req.method === "GET" && req.url === "/guilds/g1/members/222") return json({ nick: "Patty (raids)", user: { id: "222", username: "pat", global_name: "Pat" } });
+		// a role takes a moment to give: taking it back must wait for that
+		if (req.method === "PUT" && /\/roles\//.test(req.url)) return setTimeout(() => { given = true; res.writeHead(204); res.end(); }, 400);
+		if (req.method === "DELETE" && /\/roles\//.test(req.url)) early ||= !given;
 		if (req.url === "/channels/c-slow/messages") return setTimeout(() => json({ id: "slowone", channel_id: "c-slow" }), 2600);
 		if (req.method === "POST" && /callback$/.test(req.url) && body.includes("too many")) return json({ message: "Invalid Form Body", code: 50035 }, 400);
 		if (req.method === "GET" && req.url === "/users/222") return json({ id: "222", username: "pat", global_name: "Pat" });
@@ -225,6 +229,7 @@ await until(() => logged().some((l) => l === "message: good morning all"));
 await wait(500);
 const l = logged();
 const roles = calls.filter((c) => c.method !== "GET" && c.path.startsWith("/guilds/g1/members/")).map((c) => `${c.method} ${c.path} ${c.reason}`);
+check("a role is taken back only once giving it is done", given && !early);
 check("the reaction role templates give and take back the role, for that message and emoji only, and never to the bot", JSON.stringify(roles) === JSON.stringify(["PUT /guilds/g1/members/222/roles/888000888000888001 Reaction%20role", "DELETE /guilds/g1/members/222/roles/888000888000888001 Reaction%20role"]), roles);
 check("reactionRemoved: the person's name in the server is asked from Discord", l.includes("reactionRemoved: pat Patty (raids) 👍 777000777000777001"), l);
 check("the bot's own reactions start nothing", l.filter((x) => x.startsWith("reaction:")).length === 2, l);
