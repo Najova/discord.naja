@@ -894,18 +894,27 @@ $function[wordCount]
   $return[$count[$get[c.words]] - 1]
 $endfunction
 
-$-- The bot's username.
+$-- The bot's username (nil until it is online).
 $function[botName]
+  $if[$get[botUser] == nil]
+    $return[nil]
+  $endif
   $return[$get[botUser.username]]
 $endfunction
 
-$-- The bot's ID.
+$-- The bot's ID (nil until it is online).
 $function[botID]
+  $if[$get[botUser] == nil]
+    $return[nil]
+  $endif
   $return[$get[botUser.id]]
 $endfunction
 
-$-- Seconds since $botStart.
+$-- Seconds since $botStart (0 before it).
 $function[uptime]
+  $if[$get[startedAt] == 0]
+    $return[0]
+  $endif
   $return[$now - $get[startedAt]]
 $endfunction
 

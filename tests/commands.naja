@@ -1,0 +1,127 @@
+$-- What a command file may start with, and what Discord.naja says when Discord would refuse it.
+$-- Nothing here goes online: naja test runs these, and check/ holds the tests with a pretend Discord.
+
+$test[a slash command with options and choices is taken]
+  $slash[give;Give coins to a member]
+  $option[member;user;Who gets them]
+  $option[size;text;How many;optional]
+  $choice[A few;5]
+  $choice[A lot;50]
+    $say[Done]
+  $endslash
+  $expect[$botName;nil]
+$endtest
+
+$test[a slash command's name has no spaces]
+  $let[said;]
+  $try
+    $slash[give coins;Give coins]
+      $say[Done]
+    $endslash
+  $catch[why]
+    $set[said;$!why]
+  $endtry
+  $expect[$contains[$!said;is not a name Discord takes];true]
+$endtest
+
+$test[an option's type is one Discord has]
+  $let[said;]
+  $try
+    $slash[paint;Paint something]
+    $option[shade;colour;Which one]
+      $say[Done]
+    $endslash
+  $catch[why]
+    $set[said;$!why]
+  $endtry
+  $expect[$contains[$!said;has no type called colour];true]
+$endtest
+
+$test[a needed option goes above an optional one]
+  $let[said;]
+  $try
+    $slash[order;Order something]
+    $option[note;text;Anything to add;optional]
+    $option[what;text;What to bring]
+      $say[Done]
+    $endslash
+  $catch[why]
+    $set[said;$!why]
+  $endtry
+  $expect[$contains[$!said;goes above note];true]
+$endtest
+
+$test[two options cannot share a name]
+  $let[said;]
+  $try
+    $slash[twice;Two of one name]
+    $option[who;user;The first]
+    $option[Who;user;The second]
+      $say[Done]
+    $endslash
+  $catch[why]
+    $set[said;$!why]
+  $endtry
+  $expect[$contains[$!said;two options called who];true]
+$endtest
+
+$test[a choice needs an option to belong to]
+  $let[said;]
+  $try
+    $slash[pick;Pick one]
+    $choice[Red;red]
+      $say[Done]
+    $endslash
+  $catch[why]
+    $set[said;$!why]
+  $endtry
+  $expect[$contains[$!said;goes under the];true]
+$endtest
+
+$test[what a command does is 100 letters at most]
+  $let[said;]
+  $let[words;]
+  $loop[i;1;101]
+    $set[words;$concat[$!words;a]]
+  $endloop
+  $try
+    $slash[long;$!words]
+      $say[Done]
+    $endslash
+  $catch[why]
+    $set[said;$!why]
+  $endtry
+  $expect[$contains[$!said;Discord takes 100 at most];true]
+$endtest
+
+$test[an event is one there is]
+  $let[said;]
+  $try
+    $event[birthday]
+      $say[Hello]
+    $endevent
+  $catch[why]
+    $set[said;$!why]
+  $endtry
+  $expect[$contains[$!said;is not an event];true]
+$endtest
+
+$test[prefix commands, buttons, menus, forms and events are taken]
+  $prefix[ping]
+  $alias[p]
+    $say[Pong]
+  $endprefix
+  $buttonPress[ok]
+    $say[Pressed]
+  $endbuttonPress
+  $menuPick[colour]
+    $say[$picked]
+  $endmenuPick
+  $formSent[report]
+    $say[$field[what]]
+  $endformSent
+  $event[join]
+    $say[Welcome]
+  $endevent
+  $expect[$botID;nil]
+$endtest

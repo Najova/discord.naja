@@ -1,3 +1,10 @@
+## 0.1.1
+
+Needed for Najova 1.0.0-wb.4 and newer: 0.1.0 stops there before the bot logs in. Get it with `njim update --extension(discord)`.
+
+- Asks for the rights it uses: the network, saving the bot's data in the project, the `DISCORD_` settings (your bot's token among them), and stopping the bot when the token is wrong.
+- `$botName` and `$botID` give nil, and `$uptime` gives 0, until the bot is online. Before, the first two stopped with a mistake.
+
 ## 0.1.0 (21 December 2026)
 
 A new Discord.naja, written for Najova 1.0. It needs a Workbench Build of Najova (`njim channel wb`).

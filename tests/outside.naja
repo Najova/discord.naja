@@ -1,0 +1,48 @@
+$-- Discord.naja's functions used where they cannot work say what is missing.
+
+$-- What a piece of code stops with, or nothing.
+$function[saidBy;code]
+  $try
+    $call[code]
+  $catch[why]
+    $return[$!why]
+  $endtry
+  $return[]
+$endfunction
+
+$test[an answer belongs in a command]
+  $function[one]
+    $say[Hello]
+  $endfunction
+  $function[two]
+    $embedTitle[Hello]
+  $endfunction
+  $function[three]
+    $print[$authorID]
+  $endfunction
+  $each[code;$list[$!one;$!two;$!three]]
+    $expect[$contains[$saidBy[$!code];only in a command's code];true]
+  $endeach
+$endtest
+
+$test[a bot without its token says where to put it]
+  $function[start]
+    $botStart[]
+  $endfunction
+  $if[$env[DISCORD_TOKEN] == nil || $env[DISCORD_TOKEN] == ""]
+    $expect[$contains[$saidBy[$!start];DISCORD_TOKEN];true]
+  $else
+    $expect[true]
+  $endif
+$endtest
+
+$test[a bot variable needs its line in config.NAIL]
+  $function[read]
+    $print[$getVar[coins]]
+  $endfunction
+  $function[write]
+    $setVar[coins;5]
+  $endfunction
+  $expect[$contains[$saidBy[$!read];There is no bot variable called coins];true]
+  $expect[$contains[$saidBy[$!write];There is no bot variable called coins];true]
+$endtest
