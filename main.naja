@@ -1,4 +1,4 @@
-$-- Discord.naja 0.1: Discord bots in Najova, with no other program needed (owner 2026-12-17: all Najova, made the way
+$-- Discord.naja 0.1: Discord bots in Najova, with no other program needed (all Najova, made the way
 $-- Bot Designer for Discord makes bots easy: one file per command, its trigger on line 1, read top to bottom).
 $--
 $--   main.naja                       commands/give.naja

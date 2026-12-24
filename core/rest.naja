@@ -2,7 +2,7 @@ $-- Discord.naja's calls to Discord's REST API, all in Najova ($fetch).
 $--   $rest.setToken[token]                  the bot token for every call
 $--   $rest.request[method;path;body]        one call: gives a table with ok, status and data (the answer as a value)
 $--   $rest.request[method;path;body;reason]  with a reason for the server's audit log
-$-- Rate limits (owner 2026-12-17, "All Najova, tested hard"): each answer says how many calls are left in its bucket and
+$-- Rate limits: each answer says how many calls are left in its bucket and
 $-- when the bucket fills again; a call waits when its bucket is empty instead of being refused. A 429 answer is waited
 $-- out and tried again (three times at most), and a global limit holds every call until it ends. Discord bans an IP for
 $-- an hour after 10,000 refused calls in 10 minutes, so this never sends a call it knows will be refused.

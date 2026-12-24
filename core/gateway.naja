@@ -4,7 +4,7 @@ $--                                                   onStop gets a message when
 $--   $gateway.send[op;data]                           sends a gateway message (presence, for one)
 $--   $gateway.logOut                                   logs out
 $--   $gateway.ping                                     milliseconds from the last heartbeat to its acknowledgement (nil before one)
-$-- What it looks after (owner 2026-12-17, "All Najova, tested hard"): the heartbeat and its acknowledgement (no
+$-- What it looks after: the heartbeat and its acknowledgement (no
 $-- acknowledgement before the next beat means the connection is dead: reconnect), resuming after a drop,
 $-- Discord's reconnect (op 7) and invalid session (op 9), waits that grow between tries, and a stop instead
 $-- of a retry when the token or the intents are wrong. Logins are counted: a bot that logs in more than
