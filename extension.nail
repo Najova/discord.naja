@@ -14,8 +14,6 @@ needs:
 > "settings:DISCORD_NAJA_GATEWAY"
 > "settings:DISCORD_NAJA_HELLO"
 > "settings:DISCORD_NAJA_API"
-> "settings:DISCORD_CANVAS_COLOUR"
-> "settings:DISCORD_CANVAS_BACKGROUND"
 > "stop"
 > "NAJA-Add:Functions"
 > "NAJA-Add:Blocks"
