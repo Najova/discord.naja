@@ -24,6 +24,8 @@ njim init --focused(discord)
 
 This switches Discord.naja on in `config.NAIL`, so every file in the project can use it with no `$use` line, and makes a starter bot. Put the bot's token in `DISCORD_TOKEN` and run `naja run`.
 
+New to this? [Your first Discord bot](https://docs.najova.com/guides/first-bot.naja) goes from nothing to a bot that answers, and [Coming from BDFD](https://docs.najova.com/guides/from-bdfd.naja) shows what changes if you know Bot Designer for Discord.
+
 ## Where commands go
 
 | Folder | First line | Runs when |
