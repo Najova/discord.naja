@@ -12,7 +12,7 @@ $embedTitle[Coins sent]
 $embedText[<@$option[member]> got $option[amount] coins from $username.]
 ```
 
-**Status:** 0.1, out with Najova 1.0.0-wb.3 for Workbench builds: `njim i ext discord` installs it.
+**Status:** 0.1.2, for Najova 1.0.0-wb.4 and newer Workbench builds: `njim i ext discord` installs it.
 
 Discord.naja 0.1 needs the Najova Workbench Build (`njim channel wb`) until the functions it uses reach the Release Candidate.
 
@@ -96,7 +96,7 @@ variables:
 - **Who and where:** `$authorID`, `$username`, `$displayName`, `$avatar`, `$isBot`, `$serverID`, `$serverName`, `$channelID`, `$channelName`, `$messageID`, `$commandName`
 - **What was sent:** `$option`, `$message`, `$word`, `$wordCount`, `$mention`, `$picked`, `$field`, `$emoji`, `$roleID`
 - **The answer:** `$say`, `$hidden`, `$embedTitle`, `$embedText`, `$embedColour`, `$embedFooter`, `$embedImage`, `$embedThumbnail`, `$embedField`, `$embedAuthor`, `$embedTime`, `$embedLink`, `$nextEmbed`, `$addButton`, `$addLinkButton`, `$addMenu`, `$menuOption`, `$showForm`, `$formField`, `$addPoll`, `$pollAnswer`, `$sendTo`, `$dm`, `$deleteAfter`, `$react`
-- **Checks:** `$onlyIf`, `$onlyAdmin`, `$onlyPerms`, `$onlyIn`, `$onlyServer`, `$cooldown`, `$serverCooldown`, `$stop`
+- **Checks:** `$onlyIf`, `$onlyAdmin`, `$onlyPerms`, `$onlyIn`, `$onlyServer`, `$cooldown[24h]`, `$serverCooldown[5m]`, `$stop`. A cooldown is a number of seconds, or a number with `s`, `m`, `h` or `d`; one of a minute or more is kept when the bot restarts.
 - **Members:** `$giveRole`, `$takeRole`, `$kick`, `$ban`, `$unban`, `$timeout`
 - **Moderation:** `$warn`, `$warnings`, `$clearWarnings`, `$modLog` (below)
 - **Messages:** `$sendMessage`, `$editMessage`, `$deleteMessage`, `$clearMessages`, `$pin`

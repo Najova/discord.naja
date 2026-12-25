@@ -1,3 +1,10 @@
+## 0.1.2
+
+- `$cooldown` and `$serverCooldown` take times like `30s`, `5m`, `24h`, `1d` and `1h 30m`. A plain number is still seconds.
+- `$timeout` and `$deleteAfter` take the same times: `$timeout[userID;10m]`, `$deleteAfter[5s]`.
+- Cooldowns of a minute or more are kept when the bot restarts. Before, a restart ended them, so a daily command could be used again.
+- The message for a cooldown says what is left in minutes, hours or days when it is long. Before, it was always in seconds.
+
 ## 0.1.1
 
 Needed for Najova 1.0.0-wb.4 and newer: 0.1.0 stops there before the bot logs in. Get it with `njim update --extension(discord)`.

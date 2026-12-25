@@ -11,7 +11,7 @@ $--
 $-- What a command says is sent when its file ends. Each file in the project's commands/ folder is loaded by $botStart.
 $use[core/gateway;gateway]
 $use[core/rest;rest]
-$private[turns;editTimes;onlySeen;sorry;roomForButton;commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp;vars;defaults;varsFile;loadVars;saveVars;defaultOf;whoseVar;buttons;cooldowns;guilds;isAdmin;styleOf;events;eventOf;runEvents;handle;permsOf;permBit;here;loading;wrong;badName;afterPrefix;firstWrong;deferLater;channels;guildOf;dmChannel;menus;forms;act;packagesOn;config;loadFolder;strayHeads;alreadyMade;gone;toldGone;registered;saidOnline;labelOf;whyNot;servers;presence;modSetting;messageAt;messageOf;who;forID;onlyThem;runRoles;youngMessage]
+$private[turns;editTimes;onlySeen;sorry;roomForButton;commands;prefixes;appID;botUser;testServer;prefix;startedAt;typeOf;loadCommands;registerSlash;heard;runCommand;reply;embedNow;colourOf;answerOf;contextOf;giveUp;vars;defaults;varsFile;loadVars;saveVars;defaultOf;whoseVar;buttons;cooldowns;cooldownFile;loadCooldowns;keepCooldown;coolLeft;secondsOf;timeLeft;guilds;isAdmin;styleOf;events;eventOf;runEvents;handle;permsOf;permBit;here;loading;wrong;badName;afterPrefix;firstWrong;deferLater;channels;guildOf;dmChannel;menus;forms;act;packagesOn;config;loadFolder;strayHeads;alreadyMade;gone;toldGone;registered;saidOnline;labelOf;whyNot;servers;presence;modSetting;messageAt;messageOf;who;forID;onlyThem;runRoles;youngMessage]
 
 $-- name -> the command: name, about, options (slash) and its body
 $let[loading;nil]
@@ -27,6 +27,7 @@ $-- event name -> list of files for it
 $let[events;$table[]]
 $-- "command:user" -> when it can be used again ($now seconds); guilds: server ID -> its roles and owner, for prefix commands
 $let[cooldowns;$table[]]
+$let[cooldownFile;.discord-naja/cooldowns.json]
 $let[guilds;$table[]]
 $let[channels;$table[]]
 $let[appID;nil]
@@ -383,6 +384,7 @@ $function[botStart;token;server]
   $set[startedAt;$now]
   $rest.setToken[$get[token]]
   $loadVars
+  $loadCooldowns
   $-- discord: testServer: in config.NAIL (Najova IDE's Bot tab sets it) when $botStart names none
   $if[$get[testServer] == nil || $get[testServer] == ""]
     $set[testServer;$botSetting[testServer]]
@@ -1240,10 +1242,10 @@ $function[dmChannel;userID]
   $return[$get[got.data.id]]
 $endfunction
 
-$-- The answer is deleted after so many seconds.
-$function[deleteAfter;seconds]
+$-- The answer is deleted after a length of time: seconds, or a time like 30s or 5m.
+$function[deleteAfter;time]
   $let[c;$here]
-  $set[c.deleteAfter;$get[seconds]]
+  $set[c.deleteAfter;$secondsOf[$get[time]]]
 $endfunction
 
 $-- Reacts to the message that used a prefix command (or the message in a message event) with an emoji.
@@ -1721,10 +1723,12 @@ $function[unban;userID;reason]
   $return[$act[unban;DELETE;/guilds/$serverID/bans/$get[userID];nil;$get[reason]]]
 $endfunction
 
-$-- Stops someone talking for so many seconds (Discord allows up to 28 days); 0 ends it.
-$-- usage: $timeout[userID;seconds]
-$-- usage: $timeout[userID;seconds;reason]
-$function[timeout;userID;seconds;reason]
+$-- Stops someone talking for a length of time: seconds, or a time like 10m, 24h or 7d (Discord allows up to 28 days);
+$-- 0 ends it.
+$-- usage: $timeout[userID;10m]
+$-- usage: $timeout[userID;10m;reason]
+$function[timeout;userID;time;reason]
+  $let[seconds;$secondsOf[$get[time]]]
   $let[until;nil]
   $if[$get[seconds] > 0]
     $set[until;$isoDate[$now + $get[seconds];UTC]]
@@ -2149,21 +2153,116 @@ $function[onlyIf;check;why]
   $endif
 $endfunction
 
-$-- Each person can use this command once every so many seconds; sooner, they get the message (only to them).
-$-- usage: $cooldown[seconds]
-$-- usage: $cooldown[seconds;why]
-$function[cooldown;seconds;why]
-  $let[c;$here]
-  $let[key;$commandName:$authorID]
+$-- A length of time in seconds: a number of seconds, or a number with s, m, h or d (30s, 5m, 24h, 1d), or a few of
+$-- them (1h 30m).
+$function[secondsOf;time]
+  $let[plain;$number[$get[time]]]
+  $if[$get[plain] != nil]
+    $if[$get[plain] < 0]
+      $error[A length of time can't be less than 0 seconds, and this one is $get[time].]
+    $endif
+    $return[$get[plain]]
+  $endif
+  $let[sizes;$table[s;1;m;60;h;3600;d;86400]]
+  $let[sum;0]
+  $let[left;$trim[$lower[$get[time]]]]
+  $if[$get[left] == ""]
+    $error[A length of time is missing here: write one like 30s, 5m, 24h or 1d.]
+  $endif
+  $if[$trim[$replacePattern[$get[left];"[0-9]+(\.[0-9]+)?\s*[smhd]";]] != ""]
+    $error[$get[time] is not a length of time. Write a number of seconds, or a number with s, m, h or d, like 30s, 5m, 24h or 1d.]
+  $endif
+  $each[m;$findPattern[$get[left];"([0-9]+(?:\.[0-9]+)?)\s*([smhd])"]]
+    $set[sum;$get[sum] + $number[$item[$get[m.groups];1]] * $item[$get[sizes];$item[$get[m.groups];2]]]
+  $endeach
+  $return[$get[sum]]
+$endfunction
+
+$-- A wait in words, rounded up: 59 seconds, 5 minutes, 23 hours, 2 days.
+$function[timeLeft;seconds]
+  $let[many;$ceil[$get[seconds]]]
+  $let[word;second]
+  $if[$get[many] >= 172800]
+    $set[many;$ceil[$get[seconds] / 86400]]
+    $set[word;day]
+  $elseif[$get[many] >= 7200]
+    $set[many;$ceil[$get[seconds] / 3600]]
+    $set[word;hour]
+  $elseif[$get[many] >= 120]
+    $set[many;$ceil[$get[seconds] / 60]]
+    $set[word;minute]
+  $endif
+  $if[$get[many] != 1]
+    $set[word;$get[word]s]
+  $endif
+  $return[$table[many;$get[many];word;$get[word]]]
+$endfunction
+
+$-- How many seconds are left of a cooldown (0 when it is over).
+$function[coolLeft;key]
   $let[until;$item[$get[cooldowns];$get[key]]]
-  $if[$get[until] != nil && $get[until] > $now]
-    $let[left;$ceil[$get[until] - $now]]
+  $if[$get[until] == nil || $get[until] <= $now]
+    $return[0]
+  $endif
+  $return[$get[until] - $now]
+$endfunction
+
+$-- Starts a cooldown. One of a minute or more is saved too, so a restart doesn't end it early.
+$function[keepCooldown;key;seconds]
+  $insert[$get[cooldowns];$get[key];$now + $get[seconds]]
+  $if[$get[seconds] < 60]
+    $return
+  $endif
+  $let[kept;$table[]]
+  $each[k;$keys[$get[cooldowns]]]
+    $if[$item[$get[cooldowns];$get[k]] > $now]
+      $insert[$get[kept];$get[k];$item[$get[cooldowns];$get[k]]]
+    $endif
+  $endeach
+  $set[cooldowns;$get[kept]]
+  $try
+    $makeFolder[.discord-naja]
+    $writeFile[$get[cooldownFile].part;$toJson[$get[kept]]]
+    $moveFile[$get[cooldownFile].part;$get[cooldownFile]]
+  $catch[why]
+    $print[Discord.naja could not save the cooldowns, so a restart would end them early: $get[why]]
+  $endtry
+$endfunction
+
+$-- The cooldowns saved before a restart. A damaged file only means they start again.
+$function[loadCooldowns]
+  $if[$exists[$get[cooldownFile]] == false]
+    $return
+  $endif
+  $try
+    $let[saved;$fromJson[$readFile[$get[cooldownFile]]]]
+    $each[k;$keys[$get[saved]]]
+      $let[until;$number[$item[$get[saved];$get[k]]]]
+      $if[$get[until] != nil && $get[until] > $now]
+        $insert[$get[cooldowns];$get[k];$get[until]]
+      $endif
+    $endeach
+  $catch[why]
+    $print[Discord.naja could not read $get[cooldownFile], so every cooldown starts again: $get[why]]
+  $endtry
+$endfunction
+
+$-- Each person can use this command once in a length of time; sooner, they get the message (only to them). The time is
+$-- a number of seconds, or a number with s, m, h or d: 30s, 5m, 24h, 1d.
+$-- usage: $cooldown[24h]
+$-- usage: $cooldown[24h;why]
+$function[cooldown;time;why]
+  $let[seconds;$secondsOf[$get[time]]]
+  $let[key;$commandName:$authorID]
+  $let[left;$coolLeft[$get[key]]]
+  $if[$get[left] > 0]
     $if[$get[why] == nil || $get[why] == ""]
-      $set[why;Wait $get[left] more seconds before using this again.]
+      $let[t;$timeLeft[$get[left]]]
+      $set[why;Wait $get[t.many] more $get[t.word] before using this again.]
     $endif
     $onlyIf[false;$get[why]]
   $endif
-  $insert[$get[cooldowns];$get[key];$now + $get[seconds]]
+  $keepCooldown[$get[key];$get[seconds]]
 $endfunction
 
 $-- The permissions of the person using the command, as a number (every permission for the server's owner).
@@ -2287,19 +2386,20 @@ $function[onlyServer;why]
 $endfunction
 
 $-- Like $cooldown, but for the whole server: once anyone uses it, everyone waits.
-$-- usage: $serverCooldown[seconds]
-$-- usage: $serverCooldown[seconds;why]
-$function[serverCooldown;seconds;why]
+$-- usage: $serverCooldown[24h]
+$-- usage: $serverCooldown[24h;why]
+$function[serverCooldown;time;why]
+  $let[seconds;$secondsOf[$get[time]]]
   $let[key;$commandName:server:$serverID]
-  $let[until;$item[$get[cooldowns];$get[key]]]
-  $if[$get[until] != nil && $get[until] > $now]
-    $let[left;$ceil[$get[until] - $now]]
+  $let[left;$coolLeft[$get[key]]]
+  $if[$get[left] > 0]
     $if[$get[why] == nil || $get[why] == ""]
-      $set[why;This command can be used again in $get[left] seconds.]
+      $let[t;$timeLeft[$get[left]]]
+      $set[why;This command can be used again in $get[t.many] $get[t.word].]
     $endif
     $onlyIf[false;$get[why]]
   $endif
-  $insert[$get[cooldowns];$get[key];$now + $get[seconds]]
+  $keepCooldown[$get[key];$get[seconds]]
 $endfunction
 
 $-- Ends the command here; what it said so far is sent.
